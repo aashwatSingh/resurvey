@@ -18,7 +18,7 @@ from .__main__ import load
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).resolve().parent / "static"
-REPO = "https://github.com/aashwatSingh/aashwatSingh.github.io/tree/main/resurvey"
+REPO = "https://github.com/aashwatSingh/resurvey"
 
 e = html.escape
 

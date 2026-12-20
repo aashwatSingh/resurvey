@@ -47,7 +47,7 @@ the score proposed (or the score expected from ordinary aging).
 
 ## Run it
 
-Python 3.10+, standard library only. Tests need `pytest`.
+Python 3.10+, standard library only. Tests need `pytest` (`pip install -r requirements-dev.txt`).
 
 ```bash
 python data/build_snapshot.py            # download both layers again (or --offline to rebuild from data/raw)
