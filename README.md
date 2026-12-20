@@ -95,6 +95,6 @@ here comes from. Raw downloads go to `data/raw/`, which is not committed.
 
 - Brookline: `Brookline_Streets_Master_09082025` FeatureServer on ArcGIS Online (public).
 - Beverly: `streets_cyvl_update` FeatureServer on ArcGIS Online (public).
-- Fonts: Public Sans and IBM Plex Mono, both under the SIL Open Font License (`assets/fonts/`).
+- Fonts: Newsreader and IBM Plex Mono, both under the SIL Open Font License (`assets/fonts/`, license files alongside).
 
 Built by Aashwat Singh as an independent prototype. Not affiliated with Cyvl, Brookline or Beverly.
