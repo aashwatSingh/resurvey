@@ -11,12 +11,18 @@ mirrors their own filter. `independent_checks_only` leaves it out.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import asdict, dataclass, field
+from typing import Optional
 
-from . import plan
-from .checks import AUTO_CARRY, Verdict
+from . import checks, plan
+from .checks import AUTO_CARRY, Config, Verdict
 
 MIRRORS_REVIEWERS = frozenset({"rescored"})
+# The street-level thresholds the sweep moves, one at a time. "drop_rate" moves all three band rates.
+SWEEP_FIELDS = ("gain_tolerance", "patched_gain_tolerance", "drop_noise", "drop_rate", "rescore_tolerance",
+                "reset_margin", "paved_floor", "new_surface")
+_DROP_RATES = ("drop_rate_good", "drop_rate_fair", "drop_rate_poor")
 
 
 @dataclass
@@ -113,3 +119,43 @@ def score(snapshot: dict, verdicts: list[Verdict]) -> Score:
             s.proposals_final_agree += final is not None and abs(final - v.proposed_score) <= 2
     s.unreviewed.sort(key=lambda v: -v.dollars_at_stake)
     return s
+
+
+@dataclass
+class SweepRun:
+    field: Optional[str]        # None for the baseline
+    factor: float
+    cfg: Config
+    flagged: int
+    recall_all: float           # adjusted segments flagged, every check
+    recall_independent: float   # ... without the check that mirrors the reviewers' photo list
+
+
+@dataclass
+class Sweep:
+    baseline: SweepRun
+    runs: list[SweepRun]
+
+    def range(self, metric: str) -> tuple[float, float]:
+        xs = [getattr(r, metric) for r in [self.baseline, *self.runs]]
+        return min(xs), max(xs)
+
+
+def _run(snapshot: dict, name: Optional[str], factor: float, cfg: Config) -> SweepRun:
+    s = score(snapshot, checks.run(snapshot, cfg))
+    return SweepRun(name, factor, cfg, s.flagged, s.all_checks.recall_adjusted,
+                    s.independent_checks_only.recall_adjusted)
+
+
+def sensitivity(snapshot: dict, cfg: Config = Config(), factor: float = 0.2,
+                fields: tuple[str, ...] = SWEEP_FIELDS) -> Sweep:
+    """Move each threshold down and up by `factor`, alone, and score each run against the reviewers.
+    A narrow range says the headline doesn't hang on a tuned number; a wide one names the setting
+    it hangs on."""
+    runs = []
+    for name in fields:
+        for f in (round(1 - factor, 6), round(1 + factor, 6)):
+            keys = _DROP_RATES if name == "drop_rate" else (name,)
+            moved = dataclasses.replace(cfg, **{k: getattr(cfg, k) * f for k in keys})
+            runs.append(_run(snapshot, name, f, moved))
+    return Sweep(_run(snapshot, None, 1.0, cfg), runs)

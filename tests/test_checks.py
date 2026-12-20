@@ -106,3 +106,21 @@ def test_checks_never_read_the_reviewers_columns(brookline):
     a = [(v.id, kinds(v), v.plan_score) for v in checks.run(brookline)]
     b = [(v.id, kinds(v), v.plan_score) for v in checks.run(stripped)]
     assert a == b
+
+
+DEFER_BAND = [{"treatment": "Bonded Wearing Course", "year": 2024}]
+
+
+def test_check3_flags_a_defer_band_road_below_its_reset_and_prices_it_at_zero():
+    # Locked on purpose. The Step 1 audit: of Brookline's 15 Check 3 flags scored above 90, reviewers
+    # adjusted 14 to the reset and left none they opened. The rule stays; reset_margin tunes it.
+    v = checks.check(seg(85, 92.0, DEFER_BAND), PREV, NOW)
+    assert kinds(v) == ["resurfaced_low"] and v.status == checks.REVIEW_DATA_ANOMALY
+    assert v.findings[0].implied == 98 and v.signed_cost_delta == 0
+    assert not checks.check(seg(85, 93.1, DEFER_BAND), PREV, NOW).flagged      # 98 - 5 = 93
+    assert not checks.check(seg(85, 92.0, DEFER_BAND), PREV, NOW, checks.Config(reset_margin=10)).flagged
+
+
+def test_brookline_defer_band_check3_flags_carry_no_dollars(brookline):
+    high = [v for v in checks.run(brookline) if v.now > 90 and "resurfaced_low" in kinds(v)]
+    assert high and all(v.dollars_at_stake == 0 for v in high)

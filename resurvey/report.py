@@ -165,7 +165,7 @@ def build() -> str:
             money_by[v.status][v.signed_cost_delta > 0] += v.signed_cost_delta
     elapsed = pub.elapsed_years
     drop_limit = checks.drop_threshold(70.0, elapsed, cfg)
-    aging = cfg.decay_per_year * elapsed
+    aging = cfg.baseline_aging_per_year * elapsed
     ordered = sum(1 for s in brookline["segments"] for w in s["work"] if w.get("after_survey") is not None)
     work_rows = sum(len(s["work"]) for s in brookline["segments"])
 
@@ -295,7 +295,7 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
   <h2 class="rv">Survey against baseline</h2>
   <p class="rv">Pavement only gets worse until someone works on it. So among streets with <em>no</em> work on record
   between two surveys, the middle change should be a small loss: about {aging:.1f} points over Brookline&rsquo;s
-  {elapsed:.1f} years at {cfg.decay_per_year:g} a year. When the middle street gains instead, the two surveys disagree
+  {elapsed:.1f} years at {cfg.baseline_aging_per_year:g} a year. When the middle street gains instead, the two surveys disagree
   systematically, and the reason should be found before any street-by-street comparison is trusted. Streets whose
   notes or work text can&rsquo;t be read are set aside, not counted as untouched.</p>
   <div class="panel strips rv">

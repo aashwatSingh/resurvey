@@ -17,9 +17,11 @@ def seg(before, now, id="x", area=1000.0, work=(), rescored=None):
 
 @pytest.mark.parametrize("before,now", [
     (float("nan"), 60), (60, float("nan")), (None, 60), (60, None),
-    (-1, 60), (60, 100.5), (150, 60), (60, -0.01),
+    (-5, 60), (60, 100.5), (105, 60), (150, 60), (60, -0.01),
+    (float("inf"), 60), (60, float("-inf")), (True, 60), (60, False),
 ])
 def test_missing_nan_or_out_of_range_scores_are_anomalies(before, now):
+    # Not a sentinel: -5, 105, inf and booleans (False == 0, but it is not a score) stay anomalies.
     v = checks.check(seg(before, now), PREV, NOW)
     assert [f.check for f in v.findings] == ["invalid_score"]
     assert v.status == checks.REVIEW_DATA_ANOMALY
@@ -27,10 +29,10 @@ def test_missing_nan_or_out_of_range_scores_are_anomalies(before, now):
     assert not math.isnan(v.abs_cost_delta) and v.abs_cost_delta == 0
 
 
-@pytest.mark.parametrize("before,now", [(0.0, 50), (50, 100.0)])
+@pytest.mark.parametrize("before,now", [(0.1, 50), (50, 100.0), (100.0, 0.1)])
 def test_range_edges_are_valid(before, now):
     v = checks.check(seg(before, now), PREV, NOW)
-    assert "invalid_score" not in [f.check for f in v.findings]
+    assert {"invalid_score", "sentinel_score"}.isdisjoint(f.check for f in v.findings)
 
 
 @pytest.mark.parametrize("bad", [float("nan"), -5, 140])

@@ -31,3 +31,8 @@ def test_reset_value():
     assert t.reset_value(2025, 2025) == 100
     assert t.reset_value(2024, 2025) == 98
     assert t.reset_value(2026, 2025) == 100
+
+
+def test_reset_decay_rate_is_a_parameter():
+    assert t.reset_value(2023, 2025, per_year=3.0) == 94
+    assert t.reset_value(2026, 2025, per_year=3.0) == 100
