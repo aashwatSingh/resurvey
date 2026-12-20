@@ -26,7 +26,12 @@ def test_config_is_typed_with_explicit_defaults():
         assert fields[name].type in (float, "float"), name
         assert fields[name].default is not dataclasses.MISSING, name
     cfg = checks.Config()
-    assert cfg.drop_rate_poor > cfg.drop_rate_fair > cfg.drop_rate_good
+    # Flat by default: neither town's untouched streets fall faster below 65.
+    assert cfg.drop_rate_poor == cfg.drop_rate_fair == cfg.drop_rate_good
+
+
+def test_default_limit_is_about_fifteen_points_over_brooklines_interval():
+    assert checks.drop_threshold(70, checks.elapsed_years(*BROOKLINE), checks.Config()) == pytest.approx(15, abs=0.1)
 
 
 def test_elapsed_years_from_dates_and_from_years():
@@ -43,9 +48,13 @@ def test_drop_threshold_scales_with_time():
     assert two - one == pytest.approx(cfg.drop_rate_fair)
 
 
-def test_drop_threshold_is_steeper_for_roads_in_worse_shape():
-    cfg = checks.Config()
-    assert checks.drop_threshold(50, 2, cfg) > checks.drop_threshold(70, 2, cfg) > checks.drop_threshold(85, 2, cfg)
+STEEP = checks.Config(drop_rate_good=4.0, drop_rate_fair=5.0, drop_rate_poor=6.0)
+
+
+def test_band_rates_are_parameters():
+    assert checks.drop_threshold(50, 2, STEEP) > checks.drop_threshold(70, 2, STEEP) > checks.drop_threshold(85, 2, STEEP)
+    flat = checks.Config()
+    assert checks.drop_threshold(50, 2, flat) == checks.drop_threshold(85, 2, flat)
 
 
 def test_the_same_drop_is_fast_in_one_year_and_ordinary_in_two():
@@ -56,11 +65,17 @@ def test_the_same_drop_is_fast_in_one_year_and_ordinary_in_two():
     assert "drop" not in [f.check for f in biennial.findings]
 
 
-def test_poor_roads_may_fall_further_before_a_flag():
-    good = checks.check(seg(88, 72), *BIENNIAL)   # 16 points from the good band
-    poor = checks.check(seg(60, 44), *BIENNIAL)   # 16 points from the poor band
+def test_with_band_rates_poor_roads_may_fall_further_before_a_flag():
+    good = checks.check(seg(88, 72), *BIENNIAL, STEEP)   # 16 points from the good band
+    poor = checks.check(seg(60, 44), *BIENNIAL, STEEP)   # 16 points from the poor band
     assert "drop" in [f.check for f in good.findings]
     assert "drop" not in [f.check for f in poor.findings]
+
+
+def test_by_default_the_same_drop_is_judged_the_same_in_any_band():
+    good = checks.check(seg(88, 72), *BIENNIAL)
+    poor = checks.check(seg(60, 44), *BIENNIAL)
+    assert ("drop" in [f.check for f in good.findings]) == ("drop" in [f.check for f in poor.findings])
 
 
 def test_drop_finding_names_the_starting_band():

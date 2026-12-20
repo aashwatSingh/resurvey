@@ -2,9 +2,18 @@
 
 Roads don't heal on their own. Between two surveys a segment's score should fall a little,
 unless work on record explains a rise; it should not fall faster than pavement does; and
-two scores of the same photos should agree. Each check that fails returns a finding. A
-finding either proposes the score the plan should carry (when the record settles it) or
-sends the segment to a person, with the reason and the dollars that ride on the answer.
+two scores of the same photos should agree. Each check that fails returns a finding, and
+each flagged segment lands in one bucket:
+
+  AUTO_CARRY                 dated work after the survey settles the score; the only bucket
+                             that proposes a score for the plan.
+  REVIEW_DATA_ANOMALY        the scores don't add up (a rise with no work, a drop faster than
+                             pavement, a rescore that disagrees, paving the survey didn't see).
+  REVIEW_AMBIGUOUS_METADATA  the record can't say (same-year paving with no order, work text
+                             that can't be read, a missing area, a repeated ID).
+
+Review findings carry the score the record implies and the dollars that ride on the answer,
+but they never change the score a plan uses.
 
 The checks read scores, survey dates, the work record and utility work. They never read a
 reviewer's notes or adjustments: those are only used to score Resurvey (evaluate.py).
@@ -34,15 +43,15 @@ class Config:
     gain_tolerance: float = 8.0
     # Patching fills potholes and lifts a score a little; allow more before asking why.
     patched_gain_tolerance: float = 15.0
-    # A fast drop is one past drop_noise + rate x elapsed years, the rate set by the band the road
-    # started in. Pavement usually loses condition faster once it is cracked, so a road in worse
-    # shape may fall further. These rates are engineering defaults, not fitted: on Brookline's and
-    # Beverly's untouched streets the 5th-percentile yearly change is no steeper below 65. Over
-    # Brookline's 2.37 years they allow 14.5, 16.8 and 19.2 points (the old fixed limit was 15).
+    # A fast drop is one past drop_noise + rate x elapsed years: about 15 points over Brookline's
+    # 2.37 years (faster than the slowest 10% of its untouched streets), about 9 in one year. The
+    # rate can differ by the band the road started in. It doesn't by default: textbook curves fall
+    # faster once a road is cracked, but on Brookline's and Beverly's untouched streets the
+    # 5th-percentile yearly change is no steeper below 65. The starting band is named in the finding.
     drop_noise: float = 5.0
-    drop_rate_good: float = 4.0   # started above 80
-    drop_rate_fair: float = 5.0   # above 65, up to 80
-    drop_rate_poor: float = 6.0   # 65 or below
+    drop_rate_good: float = 4.2   # started above 80
+    drop_rate_fair: float = 4.2   # above 65, up to 80
+    drop_rate_poor: float = 4.2   # 65 or below
     # Two scores of the same photos, more than this apart, cannot both be right.
     rescore_tolerance: float = 15.0
     # A resurfaced road scored this far below its reset value is carried at the reset value.

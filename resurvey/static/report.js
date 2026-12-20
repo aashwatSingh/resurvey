@@ -7,13 +7,18 @@
   const fmt = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${Math.round(n / 1e3).toLocaleString()}k` : `$${n}`;
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const title = (s) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\b(Eb|Wb|Nb|Sb)\b/g, (m) => m.toUpperCase());
+  // Signed treatment cost if the record holds, against the survey as delivered.
+  const cost = (n) => n < 0 ? `${fmt(-n)} savings` : n > 0 ? `${fmt(n)} shortfall` : "no change";
+  const STATE = { AUTO_CARRY: "proposed", REVIEW_DATA_ANOMALY: "review", REVIEW_AMBIGUOUS_METADATA: "ambiguous" };
+  const CLS = { proposed: "p", review: "r", ambiguous: "a" };
+  const BUCKET = { proposed: "Auto-carry", review: "Data anomaly", ambiguous: "Ambiguous record" };
   const byId = new Map(data.queue.map((q) => [q.i, q]));
   let filter = "all";
   let selected = null;
 
   // Map: gray streets first, flagged ones on top, a wide transparent hit path on each.
   const shapes = new Map();
-  const order = { ok: 0, proposed: 1, review: 2 };
+  const order = { ok: 0, ambiguous: 1, proposed: 2, review: 3 };
   for (const s of [...data.segs].sort((a, b) => order[a.s] - order[b.s])) {
     const p = document.createElementNS(NS, "path");
     p.setAttribute("d", s.d);
@@ -33,7 +38,7 @@
   function show(s, ev) {
     const q = byId.get(s.i);
     const what = q ? q.f.map((f) => f.t).join("; ") : "Consistent with the record";
-    tip.innerHTML = `<b>${esc(title(s.n))}</b><span>${s.b.toFixed(1)} → ${s.now.toFixed(1)}</span><br>${esc(what)}${q ? `<br><span>${fmt(q.usd)} at stake</span>` : ""}`;
+    tip.innerHTML = `<b>${esc(title(s.n))}</b><span>${s.b.toFixed(1)} → ${s.now.toFixed(1)}</span><br>${esc(what)}${q ? `<br><span>${BUCKET[STATE[q.st]]} · ${cost(q.sd)}</span>` : ""}`;
     tip.hidden = false;
     move(ev);
   }
@@ -50,11 +55,12 @@
     const li = document.createElement("li");
     const b = document.createElement("button");
     b.type = "button";
-    b.className = `qitem ${q.rev ? "r" : "p"}`;
+    const st = STATE[q.st];
+    b.className = `qitem ${CLS[st]}`;
     b.dataset.id = q.i;
     b.setAttribute("aria-expanded", "false");
-    const change = `${q.b.toFixed(1)} → ${q.now.toFixed(1)}${q.rev ? "" : ` · carry at ${q.p}`}`;
-    b.innerHTML = `<span class="qrow"><span class="qn">${esc(title(q.n))}</span><span class="qusd">${fmt(q.usd)}</span>
+    const change = `${q.b.toFixed(1)} → ${q.now.toFixed(1)}${st === "proposed" ? ` · carry at ${q.p}` : ""}`;
+    b.innerHTML = `<span class="qrow"><span class="qn">${esc(title(q.n))}</span><span class="qusd" title="${q.sd < 0 ? "Savings: the survey budgets more than the record supports" : "Shortfall: the survey budgets less than the record supports"}">${q.sd < 0 ? "−" : q.sd > 0 ? "+" : ""}${fmt(q.usd)}</span>
       <span class="qc">${change}</span><span class="qt">${esc(q.f.map((f) => f.t).join(" · "))}</span></span>`;
     b.addEventListener("click", () => open(q.i, false));
     b.addEventListener("mouseenter", () => highlight(q.i));
@@ -69,13 +75,22 @@
       `<dl><dt>2023</dt><dd>${q.pub.toFixed(1)} published${q.src === "scored again" ? `, ${q.b.toFixed(1)} scored again` : ""}</dd>
        <dt>2025</dt><dd>${q.now.toFixed(1)} · ${esc(q.band)}</dd>
        ${q.rev ? "" : `<dt>Plan</dt><dd>${q.p} · ${esc(q.pband)}</dd>`}
+       ${implied(q)}
+       <dt>Bucket</dt><dd>${BUCKET[STATE[q.st]]}</dd>
+       <dt>Cost</dt><dd>${cost(q.sd)} if the record holds</dd>
+       ${q.db === null ? "" : `<dt>Band edge</dt><dd>${q.db.toFixed(1)} points from the nearest treatment cutoff${q.sb ? ` · started in ${esc(q.sb)}` : ""}</dd>`}
        <dt>Work</dt><dd>${q.w.length ? esc(q.w.join(", ")) : "none on record"}</dd>
        <dt>Reviewers</dt><dd>${esc(q.did)}${q.note ? ` · “${esc(q.note)}”` : ""}</dd></dl>`;
     return d;
   }
+  function implied(q) {
+    if (!q.rev) return "";
+    const m = q.f.map((f) => f.m).filter((x) => x !== null && x !== undefined);
+    return m.length ? `<dt>Record implies</dt><dd>${Math.max(...m)}, not applied until a person decides</dd>` : "";
+  }
   function render() {
     list.textContent = "";
-    const items = data.queue.filter((q) => filter === "all" || (filter === "review") === q.rev);
+    const items = data.queue.filter((q) => filter === "all" || STATE[q.st] === filter);
     const frag = document.createDocumentFragment();
     items.slice(0, 120).forEach((q) => frag.appendChild(row(q)));
     if (items.length > 120) {

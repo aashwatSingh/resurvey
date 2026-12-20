@@ -54,7 +54,9 @@ class Score:
     reviewed_flagged: int = 0
     flagged_unreviewed: int = 0   # flagged, never looked at by a reviewer
     proposals: int = 0            # segments auto-carried at a proposed score (AUTO_CARRY)
-    proposals_matched: int = 0    # ... within 2 points of the reviewers' score
+    proposals_adjusted: int = 0   # ... that the reviewers adjusted by hand
+    proposals_matched: int = 0    # ... of those, within 2 points of the reviewers' score
+    proposals_final_agree: int = 0  # auto-carried scores within 2 points of the town's final column
     by_check: dict = field(default_factory=dict)
     by_status: dict = field(default_factory=dict)  # flagged segments per decision bucket
     reviewer_dollars: float = 0.0   # plan dollars the reviewers' adjustments moved
@@ -103,7 +105,11 @@ def score(snapshot: dict, verdicts: list[Verdict]) -> Score:
         if v.status == AUTO_CARRY:
             s.proposals += 1
             s.resurvey_dollars += v.dollars_at_stake
-            if value is not None and abs(value - v.proposed_score) <= 2:
-                s.proposals_matched += 1
+            # Only an adjusted segment has a reviewer's score; elsewhere the column repeats the survey.
+            if adjusted and value is not None:
+                s.proposals_adjusted += 1
+                s.proposals_matched += abs(value - v.proposed_score) <= 2
+            final = (seg.get("review") or {}).get("final_2025")
+            s.proposals_final_agree += final is not None and abs(final - v.proposed_score) <= 2
     s.unreviewed.sort(key=lambda v: -v.dollars_at_stake)
     return s

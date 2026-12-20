@@ -33,10 +33,12 @@ def test_paved_after_the_survey_is_carried_at_100():
     assert v.dollars_at_stake == 160 * 1000
 
 
-def test_paving_in_the_survey_year_with_no_date_is_read_as_after():
+def test_paving_in_the_survey_year_with_no_date_goes_to_a_person_not_a_reset():
+    # Same-year paving with no order is ambiguous: the reset is shown, never applied.
     v = checks.check(seg(40, 38, [{"treatment": "Bonded Wearing Course", "year": 2025}]), PREV, NOW)
-    assert v.findings[0].proposed == 100
-    assert "year only" in v.findings[0].detail
+    assert kinds(v) == ["same_year"] and v.status == checks.REVIEW_AMBIGUOUS_METADATA
+    assert v.findings[0].proposed is None and v.findings[0].implied == 100
+    assert v.proposed_score is None and v.plan_score == 38
 
 
 def test_paving_before_the_survey_but_a_low_score_goes_to_a_person():
@@ -50,9 +52,11 @@ def test_paving_marked_before_the_survey_is_not_reset_when_it_shows():
     assert not v.flagged
 
 
-def test_last_years_paving_scored_below_a_new_surface_is_carried_at_98():
+def test_last_years_paving_scored_below_a_new_surface_goes_to_a_person():
     v = checks.check(seg(50, 85, [{"treatment": "Bonded Wearing Course", "year": 2024}]), PREV, NOW)
-    assert v.findings[0].proposed == 98
+    assert kinds(v) == ["resurfaced_low"] and v.status == checks.REVIEW_DATA_ANOMALY
+    assert v.findings[0].proposed is None and v.findings[0].implied == 98
+    assert v.proposed_score is None and v.plan_score == 85
 
 
 def test_paving_before_the_earlier_survey_is_not_this_intervals_work():

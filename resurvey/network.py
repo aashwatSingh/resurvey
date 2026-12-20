@@ -67,6 +67,8 @@ class PairCheck:
     def verdict(self) -> str:
         if self.identical:
             return COPIED
+        # The median, not the mean (bias): untouched pavement ages slowly, so a typical street
+        # that rises is the signal; a few unlogged failures drag the mean down without changing it.
         if self.median_change > 0:
             return DRIFT
         return CONSISTENT

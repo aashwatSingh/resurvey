@@ -23,6 +23,8 @@
   --road: #45484c;
   --rev-d: #f0743c;
   --prop-d: #4a92d6;
+  --amb: #6b6359;
+  --amb-d: #cfc9bc;
   --chalk: #e9e6df;
   --chalk-2: #a7a39b;
   --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -86,7 +88,7 @@ h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; lette
 .strip .k { font-weight: 650; font-size: 15px; }
 .tag { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; padding: 4px 6px 3px;
   border: 1px solid currentColor; white-space: nowrap; }
-.different-scale .tag { color: var(--rev); }
+.drift .tag { color: var(--rev); }
 .consistent .tag, .copied .tag { color: var(--muted); }
 .strip svg { width: 100%; height: auto; display: block; overflow: visible; }
 .strip rect.up { fill: var(--rev); }
@@ -97,7 +99,16 @@ h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; lette
 .strip .ticks text { font: 11px var(--mono); fill: var(--muted); }
 .strip .nums { margin: 8px 0 4px; font: 14px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
 .strip .nums b { font-weight: 500; }
-.different-scale .nums b:nth-of-type(2) { color: var(--rev); }
+.drift .nums b:nth-of-type(2) { color: var(--rev); }
+.strip .ba { margin-top: 0; font-size: 12.5px; color: var(--ink-2); }
+.causes { margin-top: 28px; }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 24px; margin: 0 0 28px; }
+.buckets div { border-top: 3px solid var(--rev); padding-top: 10px; }
+.buckets .prop { border-top: 3px dashed var(--prop); }
+.buckets .amb { border-top: 3px dotted var(--amb); }
+.buckets dt { font-weight: 600; }
+.buckets dt b { font-size: 22px; margin-right: 6px; }
+.buckets dd { margin: 6px 0 0; font-size: 14.5px; color: var(--ink-2); line-height: 1.5; }
 .strip .note { margin: 0; font-size: 14px; color: var(--ink-2); line-height: 1.45; }
 .strip-key { font-size: 14px; color: var(--muted); }
 
@@ -113,16 +124,19 @@ h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; lette
 .callout .fine { color: var(--chalk-2); margin-bottom: 0; }
 
 /* ---------- checks */
-.cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(5, 1fr);
+.cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr);
   border-top: 3px solid var(--ink); counter-reset: c; }
 .cards li { padding: 18px 18px 0 0; display: flex; flex-direction: column; counter-increment: c; }
 .cards li + li { padding-left: 18px; border-left: 1px solid var(--rule); }
+.cards li:nth-child(3n+1) { padding-left: 0; border-left: 0; }
+.cards li:nth-child(n+4) { border-top: 1px solid var(--rule); }
 .cards li::before { content: counter(c, decimal-leading-zero); font: 500 12px var(--mono); color: var(--muted); margin-bottom: 10px; }
 .cards h3 { font-size: 16.5px; }
 .cards p { font-size: 14.5px; color: var(--ink-2); margin: 0 0 14px; line-height: 1.5; }
 .cards .ct { margin-top: auto; font: 13px var(--mono); color: var(--rev); }
 .cards .ct b { font: 600 22px var(--sans); margin-right: 4px; }
 .cards li.prop .ct { color: var(--prop); }
+.cards li.amb .ct { color: var(--amb); }
 
 /* ---------- table */
 .tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 15px; }
@@ -157,6 +171,7 @@ h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; lette
 .sw { width: 18px; height: 0; border-top: 3px solid; display: inline-block; }
 .sw.prop { border-color: var(--prop-d); border-top-style: dashed; }
 .sw.rev { border-color: var(--rev-d); }
+.sw.amb { border-color: var(--amb-d); border-top-style: dotted; }
 .board-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 32px; align-items: start; }
 .map { margin: 0; position: relative; background: var(--asphalt-2); padding: 16px; border: 1px solid #2f3236; }
 .map svg { width: 100%; height: auto; display: block; }
@@ -164,6 +179,7 @@ h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; lette
 .map path.ok { stroke: var(--road); stroke-width: 1.6; }
 .map path.proposed { stroke: var(--prop-d); stroke-width: 3; stroke-dasharray: 5 3; }
 .map path.review { stroke: var(--rev-d); stroke-width: 3; }
+.map path.ambiguous { stroke: var(--amb-d); stroke-width: 3; stroke-dasharray: 1.5 3.5; }
 .map path.hit { stroke: transparent; stroke-width: 12; cursor: pointer; }
 .map path.dim { opacity: .18; }
 .map path.sel { stroke: #fff; stroke-width: 5; stroke-dasharray: none; }
@@ -180,6 +196,7 @@ h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; lette
   padding: 12px 6px 12px 12px; cursor: pointer; position: relative; }
 .qitem::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; background: var(--rev-d); }
 .qitem.p::before { background: repeating-linear-gradient(var(--prop-d) 0 5px, transparent 5px 8px); }
+.qitem.a::before { background: repeating-linear-gradient(var(--amb-d) 0 2px, transparent 2px 5px); }
 .qitem:hover, .qitem[aria-expanded=true] { background: #25282b; }
 .qrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: baseline; }
 .qn { font-weight: 650; color: #fff; font-size: 15px; }
@@ -207,6 +224,7 @@ h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; lette
 @media (max-width: 960px) {
   .cards { grid-template-columns: 1fr 1fr; }
   .cards li, .cards li + li { padding: 18px 18px 24px 0; border-left: 0; border-bottom: 1px solid var(--rule); }
+  .cards li:nth-child(n+4) { border-top: 0; }
   .board-body { grid-template-columns: 1fr; }
   .qlist { max-height: 560px; }
 }
@@ -219,11 +237,12 @@ h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; lette
   .stats div { padding: 16px 0; }
   .cols { gap: 32px; }
   .cards { grid-template-columns: 1fr; }
+  .buckets { grid-template-columns: 1fr; gap: 16px; }
   .kicker { margin-bottom: 36px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .map path { transition: opacity .2s; }
 }
 @media (forced-colors: active) {
-  .map path.review, .map path.proposed { stroke: Highlight; }
+  .map path.review, .map path.proposed, .map path.ambiguous { stroke: Highlight; }
 }

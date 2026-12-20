@@ -8,7 +8,10 @@ def test_brookline_headline(brookline):
     assert (s.segments, s.flagged) == (1078, 276)
     assert (s.adjusted, s.adjusted_flagged) == (148, 116)
     assert (s.reviewed, s.reviewed_flagged) == (254, 209)
-    assert (s.proposals, s.proposals_matched) == (81, 67)
+    # Only auto-carried resets are proposals; the town's final column agrees with all of them,
+    # and every one a reviewer adjusted is within 2 points.
+    assert (s.proposals, s.proposals_adjusted, s.proposals_matched) == (15, 6, 6)
+    assert s.proposals_final_agree == 15
     assert s.flagged_unreviewed == 67
 
 
