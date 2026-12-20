@@ -3,14 +3,45 @@
 Brookline's layer records its review: which segments were checked from photos, which were
 "Reviewed & Adjusted", and the 2025 score each adjusted segment was given. Those columns
 are the labels here. The checks never see them.
+
+Recall is reported twice. The two-scores check ("rescored") flags the segments whose 2023 photos
+were scored twice and disagree, and that is almost exactly the list the reviewers opened, so it
+mirrors their own filter. `independent_checks_only` leaves it out.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 from . import plan
-from .checks import Verdict
+from .checks import AUTO_CARRY, Verdict
+
+MIRRORS_REVIEWERS = frozenset({"rescored"})
+
+
+@dataclass
+class Recall:
+    adjusted: int = 0
+    adjusted_flagged: int = 0
+    reviewed: int = 0
+    reviewed_flagged: int = 0
+
+    @property
+    def recall_adjusted(self) -> float:
+        return self.adjusted_flagged / self.adjusted if self.adjusted else 0.0
+
+    @property
+    def recall_reviewed(self) -> float:
+        return self.reviewed_flagged / self.reviewed if self.reviewed else 0.0
+
+    def add(self, adjusted: bool, reviewed: bool, flagged: bool) -> None:
+        self.adjusted += adjusted
+        self.adjusted_flagged += adjusted and flagged
+        self.reviewed += reviewed
+        self.reviewed_flagged += reviewed and flagged
+
+    def as_dict(self) -> dict:
+        return {**asdict(self), "recall_adjusted": self.recall_adjusted, "recall_reviewed": self.recall_reviewed}
 
 
 @dataclass
@@ -22,13 +53,16 @@ class Score:
     reviewed: int = 0             # segments the reviewers looked at, changed or not
     reviewed_flagged: int = 0
     flagged_unreviewed: int = 0   # flagged, never looked at by a reviewer
-    proposals: int = 0            # scores Resurvey proposed
+    proposals: int = 0            # segments auto-carried at a proposed score (AUTO_CARRY)
     proposals_matched: int = 0    # ... within 2 points of the reviewers' score
     by_check: dict = field(default_factory=dict)
+    by_status: dict = field(default_factory=dict)  # flagged segments per decision bucket
     reviewer_dollars: float = 0.0   # plan dollars the reviewers' adjustments moved
-    resurvey_dollars: float = 0.0   # plan dollars Resurvey's proposals move
+    resurvey_dollars: float = 0.0   # plan dollars Resurvey's auto-carried scores move
     missed: list = field(default_factory=list)
     unreviewed: list = field(default_factory=list)
+    all_checks: Recall = field(default_factory=Recall)
+    independent_checks_only: Recall = field(default_factory=Recall)
 
 
 def labels(segment: dict) -> tuple[bool, bool, float | None]:
@@ -56,16 +90,20 @@ def score(snapshot: dict, verdicts: list[Verdict]) -> Score:
             s.missed.append((v, value))
         if adjusted and value is not None:
             s.reviewer_dollars += abs(plan.cost(v.now, v.area_sy) - plan.cost(value, v.area_sy))
+        s.all_checks.add(adjusted, reviewed, v.flagged)
+        s.independent_checks_only.add(adjusted, reviewed,
+                                       any(f.check not in MIRRORS_REVIEWERS for f in v.findings))
         for f in v.findings:
             c = s.by_check.setdefault(f.check, {"flagged": 0, "adjusted": 0, "reviewed": 0})
             c["flagged"] += 1
             c["adjusted"] += adjusted
             c["reviewed"] += reviewed
-            if f.proposed is not None:
-                s.proposals += 1
-                if value is not None and abs(value - f.proposed) <= 2:
-                    s.proposals_matched += 1
-        if any(f.proposed is not None for f in v.findings):
+        if v.flagged:
+            s.by_status[v.status] = s.by_status.get(v.status, 0) + 1
+        if v.status == AUTO_CARRY:
+            s.proposals += 1
             s.resurvey_dollars += v.dollars_at_stake
+            if value is not None and abs(value - v.proposed_score) <= 2:
+                s.proposals_matched += 1
     s.unreviewed.sort(key=lambda v: -v.dollars_at_stake)
     return s
