@@ -60,8 +60,11 @@
     b.dataset.id = q.i;
     b.setAttribute("aria-expanded", "false");
     const change = `${q.b.toFixed(1)} → ${q.now.toFixed(1)}${st === "proposed" ? ` · carry at ${q.p}` : ""}`;
+    // A boundary cliff: the dollars hang on one cutoff a point or two from the survey score.
+    const cliff = q.cl === null || q.cl === undefined ? "" :
+      ` <span class="qcliff" title="${Math.abs(q.now - q.cl).toFixed(1)} points from the ${q.cl} cutoff: a little scoring noise moves the whole amount">cliff ${q.cl}</span>`;
     b.innerHTML = `<span class="qrow"><span class="qn">${esc(title(q.n))}</span><span class="qusd" title="${q.sd < 0 ? "Savings: the survey budgets more than the record supports" : "Shortfall: the survey budgets less than the record supports"}">${q.sd < 0 ? "−" : q.sd > 0 ? "+" : ""}${fmt(q.usd)}</span>
-      <span class="qc">${change}</span><span class="qt">${esc(q.f.map((f) => f.t).join(" · "))}</span></span>`;
+      <span class="qc">${change}${cliff}</span><span class="qt">${esc(q.f.map((f) => f.t).join(" · "))}</span></span>`;
     b.addEventListener("click", () => open(q.i, false));
     b.addEventListener("mouseenter", () => highlight(q.i));
     b.addEventListener("mouseleave", () => highlight(selected));
@@ -78,7 +81,7 @@
        ${implied(q)}
        <dt>Bucket</dt><dd>${BUCKET[STATE[q.st]]}</dd>
        <dt>Cost</dt><dd>${cost(q.sd)} if the record holds</dd>
-       ${q.db === null ? "" : `<dt>Band edge</dt><dd>${q.db.toFixed(1)} points from the nearest treatment cutoff${q.sb ? ` · started in ${esc(q.sb)}` : ""}</dd>`}
+       ${q.db === null ? "" : `<dt>Band edge</dt><dd>${q.db.toFixed(1)} points from the nearest treatment cutoff${q.sb ? ` · started in ${esc(q.sb)}` : ""}${q.cl === null || q.cl === undefined ? "" : ` · boundary cliff at ${q.cl}`}</dd>`}
        <dt>Work</dt><dd>${q.w.length ? esc(q.w.join(", ")) : "none on record"}</dd>
        <dt>Reviewers</dt><dd>${esc(q.did)}${q.note ? ` · “${esc(q.note)}”` : ""}</dd></dl>`;
     return d;

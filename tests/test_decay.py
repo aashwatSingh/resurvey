@@ -20,8 +20,8 @@ def seg(before, now, ids=("2023", "2025"), area=1000.0):
 def test_config_is_typed_with_explicit_defaults():
     fields = {f.name: f for f in dataclasses.fields(checks.Config)}
     for name in ("gain_tolerance", "patched_gain_tolerance", "rescore_tolerance", "reset_margin", "paved_floor",
-                 "new_surface", "decay_per_year", "drop_noise", "drop_rate_good", "drop_rate_fair",
-                 "drop_rate_poor"):
+                 "new_surface", "baseline_aging_per_year", "resurface_reset_decay_per_year", "drift_tolerance",
+                 "cliff_margin", "drop_noise", "drop_rate_good", "drop_rate_fair", "drop_rate_poor"):
         assert name in fields, name
         assert fields[name].type in (float, "float"), name
         assert fields[name].default is not dataclasses.MISSING, name
@@ -87,7 +87,33 @@ def test_drop_finding_names_the_starting_band():
 
 def test_review_pricing_ages_by_elapsed_years():
     v = checks.check(seg(57.2, 80), *BROOKLINE)  # rise with no work: priced against the aged score
-    aged = 57.2 - checks.Config().decay_per_year * v.elapsed_years
+    aged = 57.2 - checks.Config().baseline_aging_per_year * v.elapsed_years
     assert v.elapsed_years == pytest.approx(2.368, abs=0.001)
     from resurvey import plan
     assert v.abs_cost_delta == pytest.approx(abs(plan.cost(aged, 1000) - plan.cost(80, 1000)))
+
+
+def test_decay_constants_are_separate_and_named():
+    cfg = checks.Config()
+    assert cfg.baseline_aging_per_year == 1.3           # untouched streets, Brookline
+    assert cfg.resurface_reset_decay_per_year == 2.0    # Brookline reviewers' reset convention
+    assert (cfg.drift_tolerance, cfg.cliff_margin) == (3.0, 2.0)
+    assert not hasattr(cfg, "decay_per_year")
+
+
+LAST_YEAR = [{"treatment": "BWC/SAMI", "year": 2024}]
+
+
+def _paved(now, work):
+    return {"id": "x", "name": "Test St", "area_sy": 1000.0, "scores": {"2023": 85.0, "2025": now},
+            "rescored": {}, "work": list(work), "utility": {}}
+
+
+def test_reset_decay_is_a_setting():
+    v = checks.check(_paved(92.0, LAST_YEAR), *BIENNIAL)
+    assert [f.check for f in v.findings] == ["resurfaced_low"] and v.findings[0].implied == 98
+    # A thin overlay that loses 4 a year: carried at 96, so 92 is within the margin.
+    thin = checks.Config(resurface_reset_decay_per_year=4.0)
+    assert not checks.check(_paved(92.0, LAST_YEAR), *BIENNIAL, thin).flagged
+    after = [{"treatment": "BWC/SAMI", "year": 2026}]
+    assert checks.check(_paved(60.0, after), *BIENNIAL, thin).proposed_score == 100

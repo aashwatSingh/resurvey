@@ -10,7 +10,12 @@ each flagged segment lands in one bucket:
   REVIEW_DATA_ANOMALY        the scores don't add up (a rise with no work, a drop faster than
                              pavement, a rescore that disagrees, paving the survey didn't see).
   REVIEW_AMBIGUOUS_METADATA  the record can't say (same-year paving with no order, work text
-                             that can't be read, a missing area, a repeated ID).
+                             that can't be read, a missing area, a repeated or missing ID, a placeholder
+                             score such as 0 or -999).
+
+A segment that fails several checks takes the strictest bucket, with one exception: an anomaly
+about only the earlier survey (two scores of its photos that disagree) can't change a score that
+post-survey paving resets, so it doesn't block that carry. Ambiguous metadata always does.
 
 Review findings carry the score the record implies and the dollars that ride on the answer,
 but they never change the score a plan uses.
@@ -34,6 +39,13 @@ AUTO_CARRY = "AUTO_CARRY"                                # dated work after the 
 REVIEW_DATA_ANOMALY = "REVIEW_DATA_ANOMALY"              # the scores themselves don't add up
 REVIEW_AMBIGUOUS_METADATA = "REVIEW_AMBIGUOUS_METADATA"  # the record can't say (order, text, area, ID)
 _PRECEDENCE = (REVIEW_DATA_ANOMALY, REVIEW_AMBIGUOUS_METADATA, AUTO_CARRY)
+# Anomalies about the earlier survey alone: superseded when post-survey work settles the score.
+BASELINE_ONLY = frozenset({"rescored"})
+# Findings that leave the dollars unknowable (which row? how big? what score?): priced at $0, so a
+# repeated GIS row or a placeholder can't add treatment dollars to an export's totals.
+UNPRICED = frozenset({"no_area", "duplicate_id", "no_id", "sentinel_score"})
+# Placeholders GIS layers use for "no score": 0 (unrated, blocked, under construction), -1, -999, -9999.
+SENTINELS = frozenset({0.0, -1.0, -999.0, -9999.0})
 
 
 @dataclass(frozen=True)
@@ -54,15 +66,26 @@ class Config:
     drop_rate_poor: float = 4.2   # 65 or below
     # Two scores of the same photos, more than this apart, cannot both be right.
     rescore_tolerance: float = 15.0
-    # A resurfaced road scored this far below its reset value is carried at the reset value.
+    # A road resurfaced before the survey and scored this far below its reset value is flagged
+    # (Check 3). Kept as is on purpose: of Brookline's 15 such flags scored above 90 ($0 at stake,
+    # Defer either way), reviewers adjusted 14 to the reset and left none of those they opened.
     reset_margin: float = 5.0
     # A road resurfaced before the survey and still scored below this wasn't seen as paved.
     paved_floor: float = 70.0
     # A previous score this high means the road was already new at that survey.
     new_surface: float = 85.0
-    # Expected loss per year for an untouched street (the same Brookline streets: -3.1
-    # points over 2.4 years, about 1.3 a year). Used only to price a review.
-    decay_per_year: float = 1.3
+    # Expected loss per year for an untouched street (the same Brookline streets: -3.1 points over
+    # 2.4 years, about 1.3 a year). Prices a review, and centers the survey-level drift band.
+    baseline_aging_per_year: float = 1.3
+    # Points a new surface loses per year in the score a plan carries: 100, then 98 a year on.
+    # Brookline's reviewers' convention, not a universal rate: thin preservation overlays
+    # (BWC/SAMI, microsurfacing) can fall faster than a structural mill and overlay.
+    resurface_reset_decay_per_year: float = 2.0
+    # Survey against survey: the median untouched street may sit this far either side of
+    # -baseline_aging_per_year x elapsed years before it is called a systematic drift.
+    drift_tolerance: float = 3.0
+    # A flag whose dollars hang on one cutoff this close to the survey score is a boundary cliff.
+    cliff_margin: float = 2.0
 
 
 @dataclass(frozen=True)
@@ -110,6 +133,7 @@ class Verdict:
     signed_cost_delta: float = 0.0      # negative: the survey over-budgets; positive: it under-budgets
     distance_to_band: Optional[float] = None  # the survey score's points to the nearest cost threshold
     start_band: str = ""                # the treatment band the road started the interval in
+    cliff_edge: Optional[float] = None  # the one cutoff the dollars hang on, when it is within cliff_margin
 
     @property
     def change(self) -> float:
@@ -121,13 +145,20 @@ class Verdict:
 
     @property
     def needs_review(self) -> bool:
-        return any(f.review for f in self.findings)
+        return self.flagged and self.status != AUTO_CARRY
+
+    @property
+    def boundary_cliff(self) -> bool:
+        return self.cliff_edge is not None
 
     @property
     def status(self) -> Optional[str]:
-        """The one bucket the segment lands in: any anomaly wins, then ambiguity, then auto-carry."""
+        """The one bucket the segment lands in: any anomaly wins, then ambiguity, then auto-carry.
+        An anomaly about only the earlier baseline doesn't count against a carry."""
+        carried = any(f.status == AUTO_CARRY for f in self.findings)
+        live = [f for f in self.findings if not (carried and f.check in BASELINE_ONLY)]
         for s in _PRECEDENCE:
-            if any(f.status == s for f in self.findings):
+            if any(f.status == s for f in live):
                 return s
         return None
 
@@ -140,12 +171,21 @@ class Verdict:
         return self.dollars_at_stake
 
 
+def _number(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def is_sentinel(x) -> bool:
+    """A GIS placeholder for "no score" (False == 0, but a boolean is not a score)."""
+    return _number(x) and x in SENTINELS
+
+
 def valid_score(x) -> bool:
-    return (isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0 <= x <= 100)
+    return _number(x) and 0 <= x <= 100 and not is_sentinel(x)
 
 
-def _valid_area(x) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
+def valid_area(x) -> bool:
+    return _number(x) and x > 0
 
 
 def elapsed_years(prev: Survey, now: Survey) -> float:
@@ -187,16 +227,25 @@ def check(segment: dict, prev: Survey, now: Survey, cfg: Config = Config()) -> V
     before = rescored if rescored is not None else published
     current = segment["scores"].get(now.id)
     area = segment.get("area_sy")
-    v = Verdict(segment["id"], segment.get("name") or segment["id"], area if _valid_area(area) else 0.0,
+    v = Verdict(segment["id"], segment.get("name") or segment["id"] or "", area if valid_area(area) else 0.0,
                 before, "scored again" if rescored is not None else "as published", current,
                 elapsed_years=elapsed_years(prev, now))
     years = v.elapsed_years
 
-    if not _valid_area(area):
+    if not valid_area(area):
         v.findings.append(Finding(
             "no_area", "No area on record",
             "The segment has no usable area, so the plan dollars riding on it can't be priced.",
             status=REVIEW_AMBIGUOUS_METADATA))
+    if is_sentinel(before) or is_sentinel(current):
+        v.findings.append(Finding(
+            "sentinel_score", "Placeholder score",
+            f"Scores on record: {before!r} ({prev.id}) and {current!r} ({now.id}). A score of 0, -1, -999 or "
+            "-9999 is a common GIS placeholder: possible unrated, blocked, or under-construction segment. "
+            "It isn't priced or compared until someone confirms a real score.",
+            status=REVIEW_AMBIGUOUS_METADATA))
+        v.plan_score = current
+        return v
     if not (valid_score(before) and valid_score(current)):
         v.findings.append(Finding(
             "invalid_score", "Score missing or out of range",
@@ -228,7 +277,7 @@ def check(segment: dict, prev: Survey, now: Survey, cfg: Config = Config()) -> V
     if resurfaced:
         w = max(resurfaced, key=lambda w: w["year"])
         y, t = w["year"], w["treatment"]
-        reset = treatments.reset_value(y, now.year)
+        reset = treatments.reset_value(y, now.year, cfg.resurface_reset_decay_per_year)
         after = w.get("after_survey")
         if y > now.year or (y == now.year and after is True):
             # Paved after the survey drove by: the survey scored the road before the work.
@@ -251,10 +300,12 @@ def check(segment: dict, prev: Survey, now: Survey, cfg: Config = Config()) -> V
                 pass  # paved around the earlier survey, and the road looks it
             elif current < cfg.paved_floor:
                 v.findings.append(Finding(
-                    "not_seen", "Paving on record, not on the road",
+                    "not_seen", "Low score despite recent paving",
                     f"{t} on record in {y}, before this survey, but the road scored {current:.1f}. "
                     "The date, the extent of the work, or the work itself needs checking.", implied=reset))
             elif current < reset - cfg.reset_margin and y > prev.year:
+                # Fires in the Defer band too (a 2024 surface scored 92): $0 at stake, but the work's
+                # date or extent is still worth a look. See Config.reset_margin.
                 v.findings.append(Finding(
                     "resurfaced_low", "Resurfaced before the survey, scored low",
                     f"{t} on record in {y}, before this survey, which scored it {current:.1f}. A surface "
@@ -279,6 +330,11 @@ def check(segment: dict, prev: Survey, now: Survey, cfg: Config = Config()) -> V
                 f"that starts in {v.start_band} is expected to lose at most about {limit:.0f} in that time.",
                 explanation=utility))
 
+    if any(f.status == AUTO_CARRY for f in v.findings):
+        for f in v.findings:
+            if f.check in BASELINE_ONLY:
+                f.explanation = ("The paving after the survey replaces the road these photos show, so this "
+                                 "doesn't change the score the paving sets.")
     _price(v, cfg)
     return v
 
@@ -294,24 +350,31 @@ def _utility(segment: dict, start: int, end: int) -> Optional[str]:
 
 
 def _price(v: Verdict, cfg: Config) -> None:
-    """Only AUTO_CARRY changes the score the plan carries. Each flag is priced against a reference
-    score: the one the record proposes or implies, or else where the road would be had it simply
-    aged since the earlier survey. Signed: what the plan should budget minus what the survey's
-    score budgets."""
+    """Only AUTO_CARRY changes the score the plan carries. Each flagged segment is priced once,
+    against one reference score however many checks it fails: the highest score the record proposes
+    or implies, or else where the road would be had it simply aged since the earlier survey.
+    Signed: what the plan should budget minus what the survey's score budgets. A repeated ID, a
+    missing area or a placeholder score is priced at $0."""
+    v.cliff_edge = None
     if not (valid_score(v.before) and valid_score(v.now)):
         v.plan_score, v.signed_cost_delta, v.dollars_at_stake = v.now, 0.0, 0.0
         return
     record = [f.proposed if f.proposed is not None else f.implied for f in v.findings]
     record = [x for x in record if x is not None]
     v.plan_score = max(record) if v.status == AUTO_CARRY else v.now
+    if any(f.check in UNPRICED for f in v.findings):
+        v.signed_cost_delta, v.dollars_at_stake = 0.0, 0.0
+        return
     if not v.findings:
         reference = v.now
     elif record:
         reference = max(record)
     else:
-        reference = v.before - cfg.decay_per_year * v.elapsed_years
+        reference = v.before - cfg.baseline_aging_per_year * v.elapsed_years
     v.signed_cost_delta = plan.signed_cost_delta(v.now, reference, v.area_sy)
     v.dollars_at_stake = abs(v.signed_cost_delta)
+    if v.signed_cost_delta:
+        v.cliff_edge = plan.cliff_edge(v.now, reference, cfg.cliff_margin)
 
 
 def run(snapshot: dict, cfg: Config = Config()) -> list[Verdict]:
@@ -323,7 +386,13 @@ def run(snapshot: dict, cfg: Config = Config()) -> list[Verdict]:
         if s["scores"].get(prev.id) is None or s["scores"].get(now.id) is None:
             continue  # not rated in one of the surveys
         v = check(s, prev, now, cfg)
-        if ids[s["id"]] > 1:
+        if s["id"] is None:
+            v.findings.append(Finding(
+                "no_id", "No segment ID",
+                f"The row has no segment ID ({ids[None]} rows in the layer have none), so its scores and work "
+                "can't be tied to a segment from one survey to the next.", status=REVIEW_AMBIGUOUS_METADATA))
+            _price(v, cfg)
+        elif ids[s["id"]] > 1:
             v.findings.append(Finding(
                 "duplicate_id", "Segment ID used more than once",
                 f"{ids[s['id']]} rows share the ID {s['id']}, so scores and work can't be tied to one "

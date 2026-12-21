@@ -49,8 +49,10 @@ def unparsed_notes(segment: dict) -> list[str]:
             if kind(n) != NONE and n not in sources and not _PLANNED_NOTE.search(n) and _WORK_HINT.search(n)]
 
 
-def reset_value(work_year: int, survey_year: int) -> float:
+def reset_value(work_year: int, survey_year: int, per_year: float = 2.0) -> float:
     """The score a just-resurfaced road is carried at in a plan: 100 in its first season,
-    2 points less for each year since. This is the convention Brookline's reviewers used
-    (98 for 2024 work, 100 for 2025 work, both against the 2025 survey)."""
-    return 100.0 - 2.0 * max(0, survey_year - work_year)
+    `per_year` points less for each year since. The default 2 is the convention Brookline's
+    reviewers used (98 for 2024 work, 100 for 2025 work, both against the 2025 survey), not a
+    universal rate: a thin preservation overlay (BWC/SAMI, microsurfacing) can lose its new-surface
+    score faster than a structural mill and overlay. Config.resurface_reset_decay_per_year sets it."""
+    return 100.0 - per_year * max(0, survey_year - work_year)

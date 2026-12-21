@@ -17,11 +17,14 @@ Demo: <https://aashwatsingh.github.io/resurvey/>
 | | |
 |---|---|
 | Brookline untouched streets that scored better in 2025 | **53%** as published, **28%** once the 2023 photos are scored again |
-| Beverly untouched streets that rose 2024 → 2025 | **79%** (median +9.6, bias +11.0, 95% within −20.3 to +42.3); 2022 equals 2021 on 100% of 1,675 streets |
-| Brookline segments flagged | **276 of 1,078**: 15 auto-carry, 243 data anomaly, 18 ambiguous record |
+| Beverly untouched streets that rose 2024 → 2025 | **79%** (median +9.6, bias +11.2, 95% within −19.2 to +41.5; observed 5th–95th −10.4 to +39.9); 2022 equals 2021 on 100% of 1,675 streets |
+| Beverly 2019 → 2021 | **Systematic negative drift**: median −6.0 against −2.6 expected from aging |
+| Brookline segments flagged | **276 of 1,078**: 18 auto-carry, 240 data anomaly, 18 ambiguous record |
 | Segments the reviewers adjusted by hand that are in the queue | **116 of 148** with every check; **91 of 148** with the independent checks only |
-| Auto-carried scores that match the town's final 2025 column | **15 of 15** (the 6 a reviewer adjusted are all within 2 points) |
+| Auto-carried scores that match the town's final 2025 column | **18 of 18** (8 of the 9 a reviewer adjusted are within 2 points) |
 | Flagged segments no reviewer opened | **67** (largest: Hammond St-01, 57.2 → 66.3, no paving on record, $305k) |
+| Boundary cliffs among the flags | **26** ($1.3M): the dollars hang on one cutoff within 2 points of the survey score; Hammond St-01 sits 1.3 over 65 |
+| Every threshold moved ±20%, one at a time | flags **241–348**; hand adjustments in the queue **73–84%** (**57–64%** independent checks only) |
 
 The checks never read a reviewer column; the tests make sure of it. The reviewers' work is used only as the
 answer key.
@@ -29,14 +32,23 @@ answer key.
 ## The checks
 
 Survey against survey (`resurvey/network.py`): among streets with no work on record between two surveys, the
-median change should be a small loss. Streets whose work text or notes can't be read are set aside, not counted
-as untouched. Each pair gets a Bland–Altman summary (bias, sd, 95% limits of agreement), the share that moved
-more than 5 points, and a verdict that describes the numbers, not a cause:
+median change should be a small loss: `baseline_aging_per_year` (1.3) points a year. Streets whose work text or
+notes can't be read are set aside, not counted as untouched, and so are placeholder scores (0, −1, −999, −9999).
+Each pair gets a Bland–Altman summary (bias, sd, 95% limits of agreement), the observed 5th and 95th percentiles
+and IQR (changes skew: Brookline's median is +0.6 while its mean is −0.82), the share that moved more than 5
+points, and a verdict that describes the numbers, not a cause:
 
-- `SYSTEMATIC_POSITIVE_DRIFT`: the median untouched street rose. Possible causes to rule out are listed (a model
-  or method update, sealing counted differently, capture conditions, unlogged work, re-cut segments).
+- `SYSTEMATIC_POSITIVE_DRIFT`: the median untouched street sits more than `drift_tolerance` (3.0) above the
+  expected aging. Possible causes to rule out are listed (a model or method update, sealing counted differently,
+  capture conditions, unlogged work, re-cut segments).
+- `SYSTEMATIC_NEGATIVE_DRIFT`: more than 3.0 below it. Faster real deterioration than the 1.3/yr baseline (harsher
+  winters, freeze-thaw, heavier traffic) is listed first, ahead of a stricter scoring model.
 - `COPIED`: at least 98% of untouched streets unchanged within a millionth of a point.
-- `CONSISTENT`: neither.
+- `CONSISTENT`: none of these.
+
+A join audit says whether the two surveys rate the same segments: IDs in both, in only one (splits, merges,
+retirements), IDs on more than one row, rows with no ID, and the area each rates. Beverly 2024 → 2025: 1,621 in
+both, 41 only in 2024, 7 only in 2025, 12 repeated IDs, 13 rows with no ID.
 
 5 points is a yardstick only. In ASTM D6433, ±5 PCI is the allowable error used to choose how many sample units
 to inspect, not a tolerance between two surveys.
@@ -46,19 +58,26 @@ only `AUTO_CARRY` changes the score a plan uses:
 
 | Check | Bucket |
 |---|---|
-| **Resurfaced after it was scored.** Dated work after the survey: carried at 100, 2 less a year since the work (Brookline's reviewers' convention). | `AUTO_CARRY` |
+| **Resurfaced after it was scored.** Dated work after the survey: carried at 100, 2 less a year since the work (Brookline's reviewers' convention; thin treatments such as BWC/SAMI can decay faster, so `resurface_reset_decay_per_year` is a setting). | `AUTO_CARRY` |
 | **Paved the year it was scored.** Year-only work in the survey's year; the implied reset is shown, never applied. | `REVIEW_AMBIGUOUS_METADATA` |
-| **Paving on record, not on the road.** Resurfaced before the survey, yet under 70 or more than 5 under a new surface. | `REVIEW_DATA_ANOMALY` |
+| **Low score despite recent paving.** Resurfaced before the survey, yet under 70 or more than 5 under a new surface (above 90 it moves no dollars). | `REVIEW_DATA_ANOMALY` |
 | **Better, with no paving on record.** A rise past +8 (+15 with patching). | `REVIEW_DATA_ANOMALY` |
 | **Fell faster than roads fall.** A drop past 5 + 4.2 × elapsed years (15 over Brookline's 2.37 years); names the starting band and any utility work. Rates per band are settings in `Config`. | `REVIEW_DATA_ANOMALY` |
 | **Two scores for the same photos.** The 2023 photos scored twice, more than 15 apart. | `REVIEW_DATA_ANOMALY` |
-| Guards: score outside 0–100 or not a number (anomaly); no area, unreadable work text, repeated ID (ambiguous). | either |
+| Guards: score outside 0–100 or not a number (anomaly); a placeholder score (0, −1, −999, −9999: possibly unrated, blocked or under construction), no area, unreadable work text, a repeated or missing ID (ambiguous). | either |
 
-A segment that fails several checks goes to the strictest bucket. Each flag is priced with Brookline's treatment
-matrix (defer / routine / preventative / minor rehab / major rehab at $0, $2, $45, $95, $160 per square yard, with
-strict cutoffs above 90, 80, 65 and 45): `signed_cost_delta` is the treatment cost if the record holds (or ordinary
-aging, for a drop) minus the cost as surveyed, so negative is savings and positive a shortfall; `distance_to_band`
-is how close the score sits to a cutoff.
+A segment that fails several checks goes to the strictest bucket, with one exception: two scores of the earlier
+photos that disagree don't block paving dated after the survey, since the new surface replaces that road. Each
+flagged segment is priced once, however many checks it fails, with Brookline's treatment matrix (defer / routine /
+preventative / minor rehab / major rehab at $0, $2, $45, $95, $160 per square yard, with strict cutoffs above 90, 80,
+65 and 45): `signed_cost_delta` is the treatment cost if the record holds (or ordinary aging, for a drop) minus the
+cost as surveyed, so negative is savings and positive a shortfall. A repeated ID, a missing area or a placeholder is
+priced at $0. `distance_to_band` is how close the score sits to a cutoff, and `boundary_cliff` marks a flag whose
+dollars hang on one cutoff within `cliff_margin` (2) points of the survey score. These dollars are a PCI-band
+treatment exposure proxy, not a capital-optimization paving budget.
+
+`evaluate.sensitivity` moves each street-level threshold ±20%, one at a time, and reports the range of flags and
+recall (both ways).
 
 ## Run it
 
@@ -88,8 +107,9 @@ here comes from. Raw downloads go to `data/raw/`, which is not committed.
   towns' untouched streets they don't, so the rate is a setting, not a claim.
 - The public layers don't say who scored each survey or with which model version. A drift or copy verdict
   describes the numbers; the causes listed are possibilities to rule out, not findings.
-- Beverly's layer has no work history beyond free-text notes, so only its survey-level checks run, and streets
-  whose notes mention work are left out of them.
+- Beverly's layer has no work history beyond free-text notes, so the page shows only its survey-level checks, and
+  streets whose notes mention work are left out of them. Its street-level run is tested for the parsing alone
+  ("PAVED 2026" carried, "to be paved" not counted as work, placeholders and repeated IDs sent to a person).
 
 ## Data and licenses
 

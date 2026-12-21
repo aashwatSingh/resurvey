@@ -47,3 +47,27 @@ def distance_to_band(score: float) -> float:
     """Points to the nearest treatment threshold. Small: a little scoring noise can move the
     segment across a cost cliff. Large: the dollars swing because the score itself moved."""
     return min(abs(score - edge) for edge in EDGES)
+
+
+def cliff_edge(survey_score: float, reference_score: float, margin: float) -> float | None:
+    """The cutoff a flag's dollars hang on, when they hang on one: exactly one treatment edge lies
+    between the survey score and the reference, and the survey score sits within `margin` points
+    of it (Hammond St-01: 66.3 against an aged 54.1, 1.3 over 65). Such a flag is a boundary
+    cliff: a point or two of scoring noise moves the whole amount. None otherwise."""
+    crossed = [e for e in EDGES if (survey_score > e) != (reference_score > e)]
+    if len(crossed) == 1 and abs(survey_score - crossed[0]) <= margin:
+        return crossed[0]
+    return None
+
+
+def exposure(verdicts) -> dict[str, dict[str, float]]:
+    """PCI-band treatment exposure per decision bucket, one signed delta per flagged segment row
+    (never one per finding): savings (negative) and shortfall (positive) are kept apart."""
+    out: dict[str, dict[str, float]] = {}
+    for v in verdicts:
+        if not v.flagged:
+            continue
+        b = out.setdefault(v.status, {"segments": 0, "savings": 0.0, "shortfall": 0.0})
+        b["segments"] += 1
+        b["shortfall" if v.signed_cost_delta > 0 else "savings"] += v.signed_cost_delta
+    return out

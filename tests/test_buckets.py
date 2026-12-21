@@ -55,14 +55,35 @@ def test_only_auto_carry_findings_may_propose_a_score():
     assert checks.Finding("gain", "t", "d").status == checks.REVIEW_DATA_ANOMALY
 
 
-def test_buckets_are_mutually_exclusive_and_anomaly_wins():
-    # Post-survey paving (AUTO_CARRY) on a segment whose two 2023 scores disagree (anomaly).
+def test_post_survey_paving_supersedes_a_disagreement_about_the_old_baseline():
+    # Post-survey paving (AUTO_CARRY) on a segment whose two 2023 scores disagree. The new surface
+    # replaces the road the 2023 photos show, so the disagreement can't change the carried score:
+    # it stays listed, but it no longer blocks the carry. (Arlington Rd-05/-06, South St-05.)
     v = checks.check(seg(61.7, 40, [{"treatment": "Mill & Overlay", "year": 2025, "after_survey": True}],
                          rescored=26.8), PREV, NOW)
-    statuses = {f.status for f in v.findings}
-    assert statuses == {checks.AUTO_CARRY, checks.REVIEW_DATA_ANOMALY}
-    assert v.status == checks.REVIEW_DATA_ANOMALY
-    assert v.proposed_score is None and v.plan_score == 40
+    assert {f.status for f in v.findings} == {checks.AUTO_CARRY, checks.REVIEW_DATA_ANOMALY}
+    assert [f.check for f in v.findings] == ["rescored", "resurfaced"]
+    assert v.status == checks.AUTO_CARRY
+    assert v.proposed_score == 100 and v.plan_score == 100
+    assert not v.needs_review
+
+
+def test_buckets_are_mutually_exclusive_and_a_current_anomaly_wins():
+    # Any anomaly about the current survey still beats a carry.
+    v = checks.Verdict("x", "Test St", 1000.0, 40.0, "as published", 38.0, findings=[
+        checks.Finding("resurfaced", "t", "d", proposed=100.0), checks.Finding("gain", "t", "d")])
+    assert v.status == checks.REVIEW_DATA_ANOMALY and v.proposed_score is None and v.needs_review
+
+
+def test_metadata_ambiguity_still_blocks_post_survey_paving():
+    work = [{"treatment": "Mill & Overlay", "year": 2025, "after_survey": True}]
+    row = seg(61.7, 40, work, rescored=26.8)
+    snap = {"surveys": [{"id": "2023", "date": "2023-06-15"}, {"id": "2025", "date": "2025-10-27"}],
+            "segments": [row, dict(row)]}
+    for v in checks.run(snap):
+        assert v.status == checks.REVIEW_AMBIGUOUS_METADATA and v.proposed_score is None and v.plan_score == 40
+    v = checks.check(seg(40, 38, work, area=None), PREV, NOW)
+    assert v.status == checks.REVIEW_AMBIGUOUS_METADATA
 
 
 def test_unflagged_segment_has_no_bucket():
