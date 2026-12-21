@@ -173,6 +173,14 @@ def build() -> str:
     def ex(*statuses, side):
         return sum(exposure.get(st, {}).get(side, 0.0) for st in statuses)
     reviews = (checks.REVIEW_DATA_ANOMALY, checks.REVIEW_AMBIGUOUS_METADATA)
+    set_aside = sum(1 for v in verdicts if v.status == checks.AUTO_CARRY
+                    and any(f.check in checks.BASELINE_ONLY for f in v.findings))
+    # Carried scores a reviewer set more than 2 points away (South St-05): shown with the final column.
+    outliers = []
+    for v in verdicts:
+        adjusted, _, value = evaluate.labels(by_id[v.id])
+        if v.status == checks.AUTO_CARRY and adjusted and value is not None and abs(value - v.proposed_score) > 2:
+            outliers.append((v, value, by_id[v.id]["review"]["final_2025"]))
     cliffs = sorted((v for v in verdicts if v.boundary_cliff), key=lambda v: -v.dollars_at_stake)
     top_cliff = cliffs[0]
     big_cliffs = sum(v.boundary_cliff for v in sorted((v for v in verdicts if v.flagged),
@@ -345,7 +353,7 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
       <thead><tr><th scope=col>Surveys</th><th scope=col>Streets</th><th scope=col>Median</th><th scope=col>Expected</th><th scope=col>Middle 90%</th><th scope=col>Verdict</th></tr></thead>
       <tbody>{pair_rows}</tbody>
     </table></div>
-    <p class="note">{"".join(f"Beverly {p.prev}&ndash;{p.now} fell faster than aging allows (median {signed(p.median_change)} against {signed(p.expected_change)} expected). That is an observation too: harsher winters or heavier wear than the {cfg.baseline_aging_per_year:g}/yr baseline are as likely as a stricter scorer, and the data can&rsquo;t tell them apart. " for p in neg)}The middle 90% is observed, not assumed normal: changes skew, and Brookline&rsquo;s median ({signed(pub.median_change)}) sits above its mean ({signed(pub.bias)}).</p>
+    <p class="note">{"".join(f"Beverly {p.prev}&ndash;{p.now} fell faster than expected (median {signed(p.median_change)} against {signed(p.expected_change)} expected). It is flagged relative to the {cfg.baseline_aging_per_year:g}/yr default baseline, not a claim that the change is physically impossible: harsher winters or heavier wear than that baseline are as likely as a stricter scorer, and the data can&rsquo;t tell them apart. " for p in neg)}The middle 90% is observed, not assumed normal: changes skew, and Brookline&rsquo;s median ({signed(pub.median_change)}) sits above its mean ({signed(pub.bias)}).</p>
     <p class="note">Do the surveys rate the same segments? Brookline 2023&ndash;2025: {bj.matched:,} IDs in both, {bj.old_only} only in one, {bj.duplicate_ids} repeated.
     Beverly 2024&ndash;2025: {vj.matched:,} in both, {vj.old_only} only in 2024, {vj.new_only} only in 2025, {vj.duplicate_ids} IDs on more than
     one row, {vj.missing_ids} rows with no ID, and {b2425.sentinel} placeholder scores of 0 set aside; rated area {signed(vj.area_change / 1000, 0)}k square yards.</p>
@@ -407,8 +415,8 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
     <li class="amb"><div><b>Paved the year it was scored.</b> Work dated by year only, in the survey&rsquo;s year. Before or
       after the photos? The record implies a reset but can&rsquo;t say, so it isn&rsquo;t applied.</div><span class="ct"><b>{counts['same_year']['flagged']}</b> found</span></li>
     <li class="anom"><div><b>Low score despite recent paving.</b> Resurfaced before the survey, yet scored under {cfg.paved_floor:g}, or
-      more than {cfg.reset_margin:g} under a new surface a year on. The date, the extent, or the work needs checking. Above 90 it moves no
-      dollars (deferred either way); it is listed for the record.</div><span class="ct"><b>{counts['low_paved']['flagged']}</b> found</span></li>
+      more than {cfg.reset_margin:g} under a new surface a year on. The date, the extent, or the work needs checking. Flags above 90
+      carry $0 in the treatment matrix because both scores fall in the Defer Maintenance ($0/sq yd) band; they are listed for the record.</div><span class="ct"><b>{counts['low_paved']['flagged']}</b> found</span></li>
     <li class="anom"><div><b>Better, with no paving on record.</b> A rise past the scoring noise (+{cfg.gain_tolerance:g}; +{cfg.patched_gain_tolerance:g}
       with patching). Unrecorded paving, shadow, or fewer photos.</div><span class="ct"><b>{counts['gain']['flagged']}</b> found</span></li>
     <li class="anom"><div><b>Fell faster than roads fall.</b> A drop past {cfg.drop_noise:g} points of noise plus {cfg.drop_rate_fair:g} a year:
@@ -416,9 +424,11 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
     <li class="anom"><div><b>Two scores for the same photos.</b> The 2023 photos, scored twice, more than {cfg.rescore_tolerance:g} points
       apart. Every comparison with 2023 depends on which is right.</div><span class="ct"><b>{counts['rescored']['flagged']}</b> found</span></li>
   </ol>
-  <p class="note rv">A segment that fails more than one check goes to the strictest bucket (data anomaly, then ambiguous,
-  then auto-carry), so the checks add up to more than the buckets. One exception: two scores of the 2023 photos that
-  disagree don&rsquo;t block paving dated after the survey, because the new surface replaces the road those photos show.
+  <p class="note rv">A segment that fails more than one check lands in one bucket, so the checks add up to more than the
+  buckets. In order: any other data anomaly, then ambiguous metadata, then auto-carry, then a baseline-only anomaly (two
+  scores of the 2023 photos that disagree). The baseline-only anomaly is set aside only when the segment would otherwise be
+  auto-carried ({set_aside} in Brookline), because the new surface replaces the road those photos show; without a carry it
+  is a data anomaly like any other.
   Guards that send a segment to a person before any check runs (a score outside 0&ndash;100 or a placeholder like 0, no
   area, unreadable work text, a repeated or missing ID): {guards} in Brookline. A repeated ID, a missing area or a
   placeholder is priced at $0.</p>
@@ -449,7 +459,7 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
   {pct(ind.recall_adjusted)} ({ind.adjusted_flagged} of {score.adjusted}) with the independent checks only.</p>
   <p class="rv">Of the {score.proposals} scores Resurvey carries on its own, the town&rsquo;s final column agrees on
   {score.proposals_final_agree}. A reviewer adjusted {score.proposals_adjusted} of them, and {score.proposals_matched} of
-  those adjustments are within 2 points of the carried score.</p>
+  those adjustments are within 2 points of the carried score.{"".join(f" On {e(v.name.title())}, the reviewer set {value:g} while the town&rsquo;s final column carries {final:g}: paving is on record after the survey. Resurvey carries {v.proposed_score:g} too, which reflects the same post-survey reset rule, not proof the reviewer was wrong." for v, value, final in outliers)}</p>
   <p class="rv"><b>What rides on it.</b> Carried scores take <span class="num">{money(-ex(checks.AUTO_CARRY, side="savings"))}</span> of treatment out of the
   plan. On the segments sent to a person, the record (or ordinary aging, for a drop) would take out
   <span class="num">{money(-ex(*reviews, side="savings"))}</span> and add
@@ -460,7 +470,8 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
   survey score sits within {cfg.cliff_margin:g} points of, so a point or two of scoring noise moves the whole amount.
   {e(top_cliff.name.title())} is one: {top_cliff.now:.1f}, {abs(top_cliff.now - top_cliff.cliff_edge):.1f} from the {top_cliff.cliff_edge:g} cutoff,
   {money(top_cliff.dollars_at_stake)}. They are tagged in the queue. Among the 10 largest flags, {big_cliffs} {"is a cliff" if big_cliffs == 1 else "are cliffs"}.</p>
-  <p class="rv"><b>How much it hangs on the settings.</b> Moving any one threshold 20% either way keeps the flags between
+  <p class="rv"><b>How much it hangs on the settings.</b> The thresholds are Brookline-calibrated defaults, not universal
+  constants. A one-at-a-time &plusmn;20% sensitivity check on Brookline (each threshold moved alone) keeps the flags between
   {flag_lo} and {flag_hi}, and the share of hand adjustments in the queue between {pct(rec_lo)} and {pct(rec_hi)}
   ({pct(ind_lo)} to {pct(ind_hi)} with the independent checks only). The count moves most with {SWEEP_NAMES[touchy.field]}.</p>
   <p class="rv">The {len(score.missed)} adjusted segments Resurvey misses were set from the photos{(', all to round numbers like 40 or 50' if missed_round == len(score.missed) else f', {missed_round} of them to round numbers like 40 or 50') if missed_round else ''}.
@@ -512,7 +523,7 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
 <section id="limits">
   <h2 class="rv">Limits</h2>
   <ul class="limits rv">
-    <li>The thresholds come from Brookline&rsquo;s own untouched streets, and Resurvey is scored on the same town. A second
+    <li>The thresholds are Brookline-calibrated defaults, taken from Brookline&rsquo;s own untouched streets, and Resurvey is scored on the same town. A second
     town with reviewed data would test them properly.</li>
     <li>The reviewers&rsquo; adjustments are one team&rsquo;s judgment, used here as the answer key.</li>
     <li>Most work is dated by year only (Brookline orders {ordered} of {work_rows:,} work rows against the survey), so

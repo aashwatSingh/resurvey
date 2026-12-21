@@ -13,9 +13,11 @@ each flagged segment lands in one bucket:
                              that can't be read, a missing area, a repeated or missing ID, a placeholder
                              score such as 0 or -999).
 
-A segment that fails several checks takes the strictest bucket, with one exception: an anomaly
-about only the earlier survey (two scores of its photos that disagree) can't change a score that
-post-survey paving resets, so it doesn't block that carry. Ambiguous metadata always does.
+A segment that fails several checks lands in one bucket, in this order: any other data anomaly,
+then ambiguous metadata, then auto-carry, then a baseline-only anomaly (two scores of the earlier
+survey's photos that disagree). The baseline-only anomaly is set aside only when the segment would
+otherwise be auto-carried: post-survey paving replaces the road those photos show. Without a carry
+it counts as a data anomaly like any other, ahead of ambiguous metadata.
 
 Review findings carry the score the record implies and the dollars that ride on the answer,
 but they never change the score a plan uses.
@@ -50,6 +52,9 @@ SENTINELS = frozenset({0.0, -1.0, -999.0, -9999.0})
 
 @dataclass(frozen=True)
 class Config:
+    """The checks' thresholds: Brookline-calibrated defaults, not universal constants. Each comment
+    says where its value comes from; `python -m resurvey run --config` overrides any of them."""
+
     # Brookline, streets with no work on record, 2023 (scored again) to 2025: the middle
     # 80% changed by -13.9 to +5.6 points. A rise past +8 is more than the scoring noise.
     gain_tolerance: float = 8.0
@@ -67,8 +72,9 @@ class Config:
     # Two scores of the same photos, more than this apart, cannot both be right.
     rescore_tolerance: float = 15.0
     # A road resurfaced before the survey and scored this far below its reset value is flagged
-    # (Check 3). Kept as is on purpose: of Brookline's 15 such flags scored above 90 ($0 at stake,
-    # Defer either way), reviewers adjusted 14 to the reset and left none of those they opened.
+    # (Check 3). Kept as is on purpose: of Brookline's 15 such flags scored above 90 (both scores in
+    # the Defer Maintenance band at $0/sq yd, so they carry $0), reviewers adjusted 14 to the reset
+    # and left none of those they opened.
     reset_margin: float = 5.0
     # A road resurfaced before the survey and still scored below this wasn't seen as paved.
     paved_floor: float = 70.0
@@ -153,8 +159,9 @@ class Verdict:
 
     @property
     def status(self) -> Optional[str]:
-        """The one bucket the segment lands in: any anomaly wins, then ambiguity, then auto-carry.
-        An anomaly about only the earlier baseline doesn't count against a carry."""
+        """The one bucket the segment lands in: any other data anomaly, then ambiguous metadata, then
+        auto-carry. A baseline-only anomaly is set aside only when the segment would otherwise be
+        auto-carried; without a carry it is a data anomaly like any other."""
         carried = any(f.status == AUTO_CARRY for f in self.findings)
         live = [f for f in self.findings if not (carried and f.check in BASELINE_ONLY)]
         for s in _PRECEDENCE:
@@ -304,8 +311,8 @@ def check(segment: dict, prev: Survey, now: Survey, cfg: Config = Config()) -> V
                     f"{t} on record in {y}, before this survey, but the road scored {current:.1f}. "
                     "The date, the extent of the work, or the work itself needs checking.", implied=reset))
             elif current < reset - cfg.reset_margin and y > prev.year:
-                # Fires in the Defer band too (a 2024 surface scored 92): $0 at stake, but the work's
-                # date or extent is still worth a look. See Config.reset_margin.
+                # Fires in the Defer Maintenance band too (a 2024 surface scored 92): both scores carry
+                # $0/sq yd there, but the work's date or extent is still worth a look. See Config.reset_margin.
                 v.findings.append(Finding(
                     "resurfaced_low", "Resurfaced before the survey, scored low",
                     f"{t} on record in {y}, before this survey, which scored it {current:.1f}. A surface "

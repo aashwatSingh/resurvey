@@ -1,0 +1,60 @@
+Survey against survey: streets with no work on record
+  Brookline 2023 to 2025, as published         305 streets  median  +0.6  rose  53%  -> SYSTEMATIC_POSITIVE_DRIFT
+                                             bias -0.82  sd  8.51  95% limits -17.5 to +15.9  beyond 5 pts  52%  set aside 0
+                                             expected  -3.1 +/- 3  observed 5th-95th -16.6 to  +9.0  IQR 10.4  placeholders 0
+  Brookline 2023 (scored again) to 2025        304 streets  median  -3.0  rose  28%  -> CONSISTENT
+                                             bias -3.23  sd  6.86  95% limits -16.7 to +10.2  beyond 5 pts  46%  set aside 0
+                                             expected  -3.1 +/- 3  observed 5th-95th -15.6 to  +8.2  IQR  7.2  placeholders 0
+  Beverly 2017 to 2019                        1126 streets  median  -4.0  rose  21%  -> CONSISTENT
+                                             bias -2.25  sd 10.02  95% limits -21.9 to +17.4  beyond 5 pts  43%  set aside 11
+                                             expected  -2.6 +/- 3  observed 5th-95th -14.0 to +12.0  IQR  6.8  placeholders 0
+  Beverly 2019 to 2021                        1675 streets  median  -6.0  rose  25%  -> SYSTEMATIC_NEGATIVE_DRIFT
+                                             bias -3.49  sd 11.30  95% limits -25.6 to +18.6  beyond 5 pts  61%  set aside 10
+                                             expected  -2.6 +/- 3  observed 5th-95th -12.0 to  +8.0  IQR 11.0  placeholders 0
+  Beverly 2021 to 2022                        1675 streets  median  +0.0  rose   0%  -> COPIED
+                                             bias +0.00  sd  0.00  95% limits  +0.0 to  +0.0  beyond 5 pts   0%  set aside 10
+                                             expected  -1.3 +/- 3  observed 5th-95th  +0.0 to  +0.0  IQR  0.0  placeholders 0
+  Beverly 2022 to 2023                        1675 streets  median  -3.0  rose   3%  -> CONSISTENT
+                                             bias -1.78  sd  7.82  95% limits -17.1 to +13.5  beyond 5 pts   3%  set aside 10
+                                             expected  -1.3 +/- 3  observed 5th-95th  -5.0 to  -2.0  IQR  2.0  placeholders 0
+  Beverly 2023 to 2024                        1674 streets  median  -3.0  rose  36%  -> CONSISTENT
+                                             bias -3.22  sd 13.55  95% limits -29.8 to +23.3  beyond 5 pts  55%  set aside 5
+                                             expected  -1.3 +/- 3  observed 5th-95th -21.0 to +15.0  IQR 13.0  placeholders 0
+  Beverly 2024 to 2025                        1616 streets  median  +9.6  rose  79%  -> SYSTEMATIC_POSITIVE_DRIFT
+                                             bias +11.18  sd 15.49  95% limits -19.2 to +41.5  beyond 5 pts  78%  set aside 10
+                                             expected  -1.3 +/- 3  observed 5th-95th -10.4 to +39.9  IQR 17.4  placeholders 4
+  join Brookline 2023->2025: 1078 in both, 0 old-only, 0 new-only, 0 repeated IDs (0 rows), 0 with no ID, rated area 1,692,079 -> 1,692,079 sy
+  join Beverly 2024->2025: 1621 in both, 41 old-only, 7 new-only, 12 repeated IDs (24 rows), 13 with no ID, rated area 2,127,639 -> 2,079,784 sy
+
+Brookline, street by street (2023 scored again, against 2025)
+  flagged                 276 of 1078
+    drop           55  (reviewers adjusted 17, looked at 34)
+    gain           52  (reviewers adjusted 6, looked at 19)
+    rescored      125  (reviewers adjusted 39, looked at 124)
+    resurfaced     18  (reviewers adjusted 9, looked at 9)
+    resurfaced_low   42  (reviewers adjusted 41, looked at 41)
+    same_year      20  (reviewers adjusted 18, looked at 18)
+    AUTO_CARRY                   18
+    REVIEW_AMBIGUOUS_METADATA    18
+    REVIEW_DATA_ANOMALY         240
+  reviewers adjusted      148; Resurvey flagged 116 of them (91 without the rescore check)
+  reviewers looked at     254; Resurvey flagged 209 of them (121 without the rescore check)
+  auto-carried scores     18; final column agrees on 18; 8 of the 9 reviewers adjusted within 2 points
+  flagged, never reviewed 67
+  treatment cost moved    reviewers $6,156,606; Resurvey's proposals $1,250,526
+  exposure by bucket      (PCI-band treatment exposure proxy, one delta per segment; not a paving budget)
+    AUTO_CARRY                   18  savings $  -1,250,526  shortfall $          0
+    REVIEW_AMBIGUOUS_METADATA    18  savings $  -1,731,401  shortfall $          0
+    REVIEW_DATA_ANOMALY         240  savings $  -5,137,649  shortfall $  5,604,187
+  boundary cliffs         26 flags, $1,335,790
+  thresholds +/-20%       flagged 241-348; adjusted in queue 73%-84% (57%-64% independent only)
+
+  Largest flags no reviewer looked at:
+    $  305,005  HAMMOND ST-01             57.2 ->  66.3  Better, with no paving on record  [cliff 65]
+    $  268,496  HAMMOND ST-05             41.6 ->  59.5  Better, with no paving on record
+    $  229,404  SINGLETREE RD-02          42.4 ->  58.1  Better, with no paving on record
+    $  187,470  CRAMOND RD                53.8 ->  69.2  Better, with no paving on record
+    $  159,775  DENNY RD                  79.2 ->  57.6  Fell faster than roads fall
+    $  146,965  BROOK ST-05               57.3 ->  31.9  Fell faster than roads fall
+    $  135,970  COLBOURNE CRESCENT-01     72.6 ->  82.0  Better, with no paving on record
+    $  130,550  CARLTON ST-08             82.3 ->  63.8  Fell faster than roads fall  [cliff 65]

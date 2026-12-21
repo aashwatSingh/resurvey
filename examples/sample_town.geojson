@@ -1,0 +1,86 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -70.88,
+      42.558
+     ],
+     [
+      -70.878,
+      42.559
+     ]
+    ]
+   },
+   "properties": {
+    "SEG_ID": "S-001",
+    "STREET": "Maple St",
+    "AREA_SF": 27000,
+    "PCI_2022": 82,
+    "PCI_2022_QC": null,
+    "PCI_2024": 80,
+    "WORK_TYPE": null,
+    "WORK_YEAR": null,
+    "WORK_AFTER_SURVEY": null
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -70.878,
+      42.559
+     ],
+     [
+      -70.875,
+      42.5605
+     ]
+    ]
+   },
+   "properties": {
+    "SEG_ID": "S-003",
+    "STREET": "Elm St",
+    "AREA_SF": 22500,
+    "PCI_2022": 60,
+    "PCI_2022_QC": null,
+    "PCI_2024": 74,
+    "WORK_TYPE": null,
+    "WORK_YEAR": null,
+    "WORK_AFTER_SURVEY": null
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -70.875,
+      42.5605
+     ],
+     [
+      -70.872,
+      42.561
+     ]
+    ]
+   },
+   "properties": {
+    "SEG_ID": "S-006",
+    "STREET": "Pine St",
+    "AREA_SF": 24300,
+    "PCI_2022": 58,
+    "PCI_2022_QC": null,
+    "PCI_2024": 57,
+    "WORK_TYPE": "Mill & Overlay",
+    "WORK_YEAR": 2024,
+    "WORK_AFTER_SURVEY": true
+   }
+  }
+ ]
+}

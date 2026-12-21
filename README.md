@@ -18,13 +18,17 @@ Demo: <https://aashwatsingh.github.io/resurvey/>
 |---|---|
 | Brookline untouched streets that scored better in 2025 | **53%** as published, **28%** once the 2023 photos are scored again |
 | Beverly untouched streets that rose 2024 → 2025 | **79%** (median +9.6, bias +11.2, 95% within −19.2 to +41.5; observed 5th–95th −10.4 to +39.9); 2022 equals 2021 on 100% of 1,675 streets |
-| Beverly 2019 → 2021 | **Systematic negative drift**: median −6.0 against −2.6 expected from aging |
+| Beverly 2019 → 2021 | **Systematic negative drift**, relative to the 1.3/yr default baseline: median −6.0 against −2.6 expected from aging (not a claim that the change is physically impossible) |
 | Brookline segments flagged | **276 of 1,078**: 18 auto-carry, 240 data anomaly, 18 ambiguous record |
 | Segments the reviewers adjusted by hand that are in the queue | **116 of 148** with every check; **91 of 148** with the independent checks only |
 | Auto-carried scores that match the town's final 2025 column | **18 of 18** (8 of the 9 a reviewer adjusted are within 2 points) |
 | Flagged segments no reviewer opened | **67** (largest: Hammond St-01, 57.2 → 66.3, no paving on record, $305k) |
 | Boundary cliffs among the flags | **26** ($1.3M): the dollars hang on one cutoff within 2 points of the survey score; Hammond St-01 sits 1.3 over 65 |
-| Every threshold moved ±20%, one at a time | flags **241–348**; hand adjustments in the queue **73–84%** (**57–64%** independent checks only) |
+| A one-at-a-time ±20% sensitivity check on Brookline | flags **241–348**; hand adjustments in the queue **73–84%** (**57–64%** independent checks only) |
+
+On South St-05, the one carried score a reviewer moved by more than 2 points, the reviewer set 70 ("Not paved")
+while the town's final column carries 100: a Mill & Overlay is on record after the survey. Resurvey carries 100
+too. That reflects the same post-survey reset rule, not proof the reviewer was wrong.
 
 The checks never read a reviewer column; the tests make sure of it. The reviewers' work is used only as the
 answer key.
@@ -41,8 +45,9 @@ points, and a verdict that describes the numbers, not a cause:
 - `SYSTEMATIC_POSITIVE_DRIFT`: the median untouched street sits more than `drift_tolerance` (3.0) above the
   expected aging. Possible causes to rule out are listed (a model or method update, sealing counted differently,
   capture conditions, unlogged work, re-cut segments).
-- `SYSTEMATIC_NEGATIVE_DRIFT`: more than 3.0 below it. Faster real deterioration than the 1.3/yr baseline (harsher
-  winters, freeze-thaw, heavier traffic) is listed first, ahead of a stricter scoring model.
+- `SYSTEMATIC_NEGATIVE_DRIFT`: more than 3.0 below it. Flagged relative to the 1.3/yr default baseline, not a claim
+  that the change is physically impossible: faster real deterioration than that baseline (harsher winters,
+  freeze-thaw, heavier traffic) is listed first, ahead of a stricter scoring model.
 - `COPIED`: at least 98% of untouched streets unchanged within a millionth of a point.
 - `CONSISTENT`: none of these.
 
@@ -54,20 +59,24 @@ both, 41 only in 2024, 7 only in 2025, 12 repeated IDs, 13 rows with no ID.
 to inspect, not a tolerance between two surveys.
 
 Street by street (`resurvey/checks.py`), on the last two surveys. Every flagged segment lands in one bucket, and
-only `AUTO_CARRY` changes the score a plan uses:
+only `AUTO_CARRY` changes the score a plan uses. The thresholds are Brookline-calibrated defaults, not universal
+constants: each is a field of `checks.Config`, and `python -m resurvey run --config` overrides them for another town.
 
 | Check | Bucket |
 |---|---|
 | **Resurfaced after it was scored.** Dated work after the survey: carried at 100, 2 less a year since the work (Brookline's reviewers' convention; thin treatments such as BWC/SAMI can decay faster, so `resurface_reset_decay_per_year` is a setting). | `AUTO_CARRY` |
 | **Paved the year it was scored.** Year-only work in the survey's year; the implied reset is shown, never applied. | `REVIEW_AMBIGUOUS_METADATA` |
-| **Low score despite recent paving.** Resurfaced before the survey, yet under 70 or more than 5 under a new surface (above 90 it moves no dollars). | `REVIEW_DATA_ANOMALY` |
+| **Low score despite recent paving.** Resurfaced before the survey, yet under 70 or more than 5 under a new surface (flags above 90 carry $0 in the treatment matrix because both scores fall in the Defer Maintenance ($0/sq yd) band). | `REVIEW_DATA_ANOMALY` |
 | **Better, with no paving on record.** A rise past +8 (+15 with patching). | `REVIEW_DATA_ANOMALY` |
 | **Fell faster than roads fall.** A drop past 5 + 4.2 × elapsed years (15 over Brookline's 2.37 years); names the starting band and any utility work. Rates per band are settings in `Config`. | `REVIEW_DATA_ANOMALY` |
 | **Two scores for the same photos.** The 2023 photos scored twice, more than 15 apart. | `REVIEW_DATA_ANOMALY` |
 | Guards: score outside 0–100 or not a number (anomaly); a placeholder score (0, −1, −999, −9999: possibly unrated, blocked or under construction), no area, unreadable work text, a repeated or missing ID (ambiguous). | either |
 
-A segment that fails several checks goes to the strictest bucket, with one exception: two scores of the earlier
-photos that disagree don't block paving dated after the survey, since the new surface replaces that road. Each
+A segment that fails several checks lands in one bucket, in this order: any other data anomaly, then ambiguous
+metadata, then auto-carry, then a baseline-only anomaly (two scores of the earlier photos that disagree). The
+baseline-only anomaly is set aside only when the segment would otherwise be auto-carried (3 in Brookline), since the
+new surface replaces that road; without a carry it is a data anomaly like any other (2 Brookline segments that also
+fail the same-year check stay anomalies). Each
 flagged segment is priced once, however many checks it fails, with Brookline's treatment matrix (defer / routine /
 preventative / minor rehab / major rehab at $0, $2, $45, $95, $160 per square yard, with strict cutoffs above 90, 80,
 65 and 45): `signed_cost_delta` is the treatment cost if the record holds (or ordinary aging, for a drop) minus the
@@ -76,8 +85,9 @@ priced at $0. `distance_to_band` is how close the score sits to a cutoff, and `b
 dollars hang on one cutoff within `cliff_margin` (2) points of the survey score. These dollars are a PCI-band
 treatment exposure proxy, not a capital-optimization paving budget.
 
-`evaluate.sensitivity` moves each street-level threshold ±20%, one at a time, and reports the range of flags and
-recall (both ways).
+`evaluate.sensitivity` is a one-at-a-time ±20% sensitivity check on Brookline: it moves each street-level threshold
+20% down and up while holding the others, and reports the range of flags and recall (both ways). It shows how much
+the results lean on the defaults, not that they transfer to another town.
 
 ## Run it
 
@@ -90,12 +100,36 @@ python -m resurvey.report                # rebuild index.html
 python -m pytest -q                      # run the tests
 ```
 
+### Another town
+
+`python -m resurvey run` takes any town's segments as CSV or GeoJSON, with a JSON mapping that names the columns:
+segment ID, area (square yards, feet or meters), one PCI column per survey with its year and date, and optionally a
+second scoring of a survey, work columns (treatment, year, after the survey or not) and free-text notes.
+
+```bash
+python -m resurvey run --segments examples/sample_town.csv --mapping examples/sample_mapping.json --out-dir out
+```
+
+`--config` takes a JSON object of `checks.Config` overrides (`examples/sample_config.json` raises the rise
+tolerance). The run writes:
+
+- `diagnostics.json`: every survey pair's drift verdict, quantiles and join audit; buckets and checks; exposure
+  by bucket (one delta per segment); boundary cliffs; the resolved config and the inputs' SHA-256.
+- `review_queue.csv`: one row per flagged segment, largest dollar change first, with its bucket, findings, prior,
+  survey and reference scores (and whether the reference comes from the record or from aging), the signed and
+  absolute cost delta, the boundary-cliff flag and cutoff, area and detail. Text cells that start like a formula
+  get a leading `'`; numbers are left alone.
+- `review_queue.geojson`, when the input has geometry: the same rows on their shapes, for a GIS.
+
+The files are identical from run to run. `examples/sample_town.csv` is 15 made-up rows, one for each kind of flag.
+
 `data/brookline.json` and `data/beverly.json` are the normalized snapshots (fetched 2026-12-20) that every number
 here comes from. Raw downloads go to `data/raw/`, which is not committed.
 
 ## Limits
 
-- The thresholds come from Brookline's own untouched streets, and Resurvey is scored on the same town. A second
+- The thresholds are Brookline-calibrated defaults, taken from Brookline's own untouched streets, and Resurvey is
+  scored on the same town. A second
   town with reviewed data would test them properly.
 - The reviewers' adjustments are one team's judgment. 32 of the adjustments Resurvey misses were set from the
   photos, all to round numbers like 40 or 50; nothing in the scores or the record gives those away.

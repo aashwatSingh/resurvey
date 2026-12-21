@@ -1,0 +1,16 @@
+SEG_ID,STREET,AREA_SF,PCI_2022,PCI_2022_QC,PCI_2024,WORK_TYPE,WORK_YEAR,WORK_AFTER_SURVEY
+S-001,Maple St,27000,82,,80,,,
+S-002,Oak Ave,31500,75,,73.5,,,
+S-003,Elm St,22500,60,,74,,,
+S-004,Birch Rd,36000,88,,66.5,,,
+S-005,Cedar Ln,18000,55,,66,,,
+S-006,Pine St,24300,58,,57,Mill & Overlay,2024,yes
+S-007,Spruce Ct,13500,62,,60,Mill & Overlay,2024,
+S-008,Walnut St,29700,80,60,58,,,
+S-009,Ash Way,20700,85,65,55,Mill & Overlay,2024,yes
+S-010,Hickory Dr,16200,71,,0,,,
+S-011,Poplar St,,70,,68,,,
+S-012,Willow St,19800,77,,75,,,
+S-012,Willow St,14400,64,,63,,,
+,Chestnut St,11700,50,,48,,,
+S-015,Sycamore Ave,25200,95,,92,Mill & Overlay,2023,

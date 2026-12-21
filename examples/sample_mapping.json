@@ -1,0 +1,14 @@
+{
+  "town": "Sample Town (synthetic)",
+  "id": "SEG_ID",
+  "name": "STREET",
+  "area": {"column": "AREA_SF", "unit": "sq_ft"},
+  "surveys": [
+    {"year": 2022, "date": "2022-06-15", "pci": "PCI_2022"},
+    {"year": 2024, "date": "2024-06-20", "pci": "PCI_2024"}
+  ],
+  "rescored": {"year": 2022, "pci": "PCI_2022_QC"},
+  "work": [
+    {"treatment": "WORK_TYPE", "year": "WORK_YEAR", "after_survey": "WORK_AFTER_SURVEY"}
+  ]
+}

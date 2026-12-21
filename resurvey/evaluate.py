@@ -149,9 +149,10 @@ def _run(snapshot: dict, name: Optional[str], factor: float, cfg: Config) -> Swe
 
 def sensitivity(snapshot: dict, cfg: Config = Config(), factor: float = 0.2,
                 fields: tuple[str, ...] = SWEEP_FIELDS) -> Sweep:
-    """Move each threshold down and up by `factor`, alone, and score each run against the reviewers.
-    A narrow range says the headline doesn't hang on a tuned number; a wide one names the setting
-    it hangs on."""
+    """A one-at-a-time ±20% sensitivity check on Brookline (with the default factor): move each
+    threshold down and up by `factor`, alone, and score each run against the reviewers. A narrow
+    range says the headline doesn't hang on one tuned default; a wide one names the setting it hangs
+    on. It doesn't show that the defaults transfer to another town."""
     runs = []
     for name in fields:
         for f in (round(1 - factor, 6), round(1 + factor, 6)):
