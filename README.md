@@ -123,6 +123,11 @@ python -m resurvey.report                # rebuild index.html
 python -m pytest -q                      # run the tests
 ```
 
+The workbench has a separate browser check (51 checks in headless Chromium, including a byte-for-byte
+comparison of its export with the CLI's `review_queue.csv`). It needs Playwright, which the runtime and the
+pytest suite do not: `pip install playwright && playwright install chromium`, then
+`python tests/browser/verify_ui.py`.
+
 ### Another town
 
 `python -m resurvey run` takes any town's segments as CSV or GeoJSON, with a JSON mapping that names the columns:
