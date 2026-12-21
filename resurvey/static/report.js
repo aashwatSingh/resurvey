@@ -181,14 +181,14 @@
     const zero = q.zr in ZERO_ALWAYS ? `Priced at $0 whatever you decide: ${ZERO_ALWAYS[q.zr]}.` :
       placeholder ? "The survey score is a placeholder, so it has no survey cost: a custom PCI is priced at its full treatment cost." : "";
     box.innerHTML = `<div class="qact" role="group" aria-label="Decision for ${esc(title(q.n))}">
-        <button type="button" data-act="accept_reference" ${pressed("accept_reference")} ${noRef ? `disabled title="No reference score: a placeholder or missing score has nothing to compare against"` : ""}>Accept reference${noRef ? "" : ` ${q.ref}${q.rs ? ` (${q.rs})` : ""}`}</button>
-        <button type="button" data-act="keep_survey" ${pressed("keep_survey")} ${placeholder ? `disabled title="0 and other placeholder scores can't be approved as a real PCI"` : ""}>Keep survey${placeholder ? "" : ` ${q.now}`}</button>
+        <button type="button" data-act="accept_reference" ${pressed("accept_reference")} ${noRef || placeholder ? `disabled title="${placeholder ? "Enter a custom PCI to replace a placeholder or invalid survey score." : "No reference score: a missing score has nothing to compare against"}"` : ""}>Accept reference${noRef ? "" : ` ${q.ref}${q.rs ? ` (${q.rs})` : ""}`}</button>
+        <button type="button" data-act="keep_survey" ${pressed("keep_survey")} ${placeholder ? `disabled title="Placeholder or invalid survey score cannot be kept as PCI."` : ""}>Keep survey${placeholder ? "" : ` ${q.now}`}</button>
         <input class="qcus" inputmode="decimal" placeholder="PCI" aria-label="Custom PCI" value="${d && d.a === "custom" ? d.p : ""}">
         <button type="button" data-act="custom" ${pressed("custom")}>Set custom</button>
         ${d ? `<button type="button" data-act="clear" title="Undo the decision on this street only">Clear</button>` : ""}
       </div>
       <input class="qnote" maxlength="120" placeholder="Note (optional)" aria-label="Reviewer note" value="${esc((store.rows[q.k] || {}).n || "")}">
-      <p class="qerr" role="alert"></p>${zero ? `<p class="qz">${zero}</p>` : ""}`;
+      <p class="qerr" role="alert"></p>${zero ? `<p class="qz">${zero}</p>` : ""}${placeholder && d && d.a === "custom" && q.a > 0 ? `<p class="qz">Full treatment cost from unrated/placeholder baseline</p>` : ""}`;
     const err = box.querySelector(".qerr");
     const custom = box.querySelector(".qcus");
     const note = box.querySelector(".qnote");
@@ -249,7 +249,7 @@
       else { reviews += 1; decided += d ? 1 : 0; }
       total += activeDelta(q);
     }
-    wstat.innerHTML = `Reviewed <b>${decided} / ${reviews}</b> · <span title="What your decisions move, beyond the carries as carried">Review delta <b>${signed(total - baselineAutoCarry)}</b></span> · <span title="Carries plus your decisions, against the survey as delivered">Plan delta <b>${signed(total)}</b></span>${overridden ? ` (${overridden} auto-carry overridden)` : ""}`;
+    wstat.innerHTML = `Reviewed <b>${decided} / ${reviews}</b> · <span class="help" title="Exposure change from your triage decisions beyond auto-carried scores">Review delta <b>${signed(total - baselineAutoCarry)}</b></span> · <span class="help" title="Combined exposure change of auto-carries plus your decisions vs. raw survey scores">Plan delta <b>${signed(total)}</b></span>${overridden ? ` (${overridden} auto-carry overridden)` : ""}`;
   }
   function saveWarning() {
     if (canSave) return;

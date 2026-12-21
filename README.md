@@ -27,6 +27,9 @@ python -m resurvey run \
 `out/` then holds `diagnostics.json` and `review_queue.csv`; point `--segments` at a `.geojson` file to get
 `review_queue.geojson` for a GIS as well. [Another town](#another-town) covers the mapping.
 
+`run` expects a flat one-row-per-segment CSV or GeoJSON with an area column; join relational PMS tables first, or
+compute `length * width` into an area column, before running.
+
 On the demo page, the queue is a reviewer workbench: filter by bucket, boundary cliffs or street, open a row to
 accept the reference score, keep the survey or set a custom PCI with a note, and export the full handoff CSV
 (every row, whatever the filters show; the same columns as `review_queue.csv`). Decisions are saved only in your
@@ -92,11 +95,11 @@ constants: each is a field of `checks.Config`, and `python -m resurvey run --con
 | **Two scores for the same photos.** The 2023 photos scored twice, more than 15 apart. | `REVIEW_DATA_ANOMALY` |
 | Guards: score outside 0–100 or not a number (anomaly); a placeholder score (0, −1, −999, −9999: possibly unrated, blocked or under construction), no area, unreadable work text, a repeated or missing ID (ambiguous). | either |
 
-A segment that fails several checks lands in one bucket, in this order: any other data anomaly, then ambiguous
-metadata, then auto-carry, then a baseline-only anomaly (two scores of the earlier photos that disagree). The
-baseline-only anomaly is set aside only when the segment would otherwise be auto-carried (3 in Brookline), since the
-new surface replaces that road; without a carry it is a data anomaly like any other (2 Brookline segments that also
-fail the same-year check stay anomalies). Each
+A segment that fails several checks lands in one bucket by three-tier precedence: data anomaly, then ambiguous
+metadata, then auto-carry. One conditional exception: a baseline-only anomaly (two scores of the earlier photos that
+disagree) yields only when the segment would otherwise be auto-carried (3 in Brookline), since the new surface
+replaces that road. Without a carry it remains a full data anomaly (2 Brookline segments that also fail the
+same-year check stay anomalies). Each
 flagged segment is priced once, however many checks it fails, with Brookline's treatment matrix (defer / routine /
 preventative / minor rehab / major rehab at $0, $2, $45, $95, $160 per square yard, with strict cutoffs above 90, 80,
 65 and 45): `signed_cost_delta` is the treatment cost if the record holds (or ordinary aging, for a drop) minus the

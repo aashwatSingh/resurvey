@@ -13,11 +13,11 @@ each flagged segment lands in one bucket:
                              that can't be read, a missing area, a repeated or missing ID, a placeholder
                              score such as 0 or -999).
 
-A segment that fails several checks lands in one bucket, in this order: any other data anomaly,
-then ambiguous metadata, then auto-carry, then a baseline-only anomaly (two scores of the earlier
-survey's photos that disagree). The baseline-only anomaly is set aside only when the segment would
-otherwise be auto-carried: post-survey paving replaces the road those photos show. Without a carry
-it counts as a data anomaly like any other, ahead of ambiguous metadata.
+A segment that fails several checks lands in one bucket by three-tier precedence: data anomaly,
+then ambiguous metadata, then auto-carry. One conditional exception: a baseline-only anomaly (two
+scores of the earlier survey's photos that disagree) yields only when the segment would otherwise be
+auto-carried, because post-survey paving replaces the road those photos show. Without a carry it
+remains a full data anomaly, ahead of ambiguous metadata.
 
 Review findings carry the score the record implies and the dollars that ride on the answer,
 but they never change the score a plan uses.

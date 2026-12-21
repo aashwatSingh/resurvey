@@ -445,10 +445,10 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
       apart. Every comparison with 2023 depends on which is right.</div><span class="ct"><b>{counts['rescored']['flagged']}</b> found</span></li>
   </ol>
   <p class="note rv">A segment that fails more than one check lands in one bucket, so the checks add up to more than the
-  buckets. In order: any other data anomaly, then ambiguous metadata, then auto-carry, then a baseline-only anomaly (two
-  scores of the 2023 photos that disagree). The baseline-only anomaly is set aside only when the segment would otherwise be
+  buckets. Precedence has three tiers: data anomaly, then ambiguous metadata, then auto-carry. One conditional exception: a
+  baseline-only anomaly (two scores of the 2023 photos that disagree) yields only when the segment would otherwise be
   auto-carried ({set_aside} in Brookline), because the new surface replaces the road those photos show; without a carry it
-  is a data anomaly like any other.
+  remains a full data anomaly.
   Guards that send a segment to a person before any check runs (a score outside 0&ndash;100 or a placeholder like 0, no
   area, unreadable work text, a repeated or missing ID): {guards} in Brookline. A repeated ID, a missing area or a
   placeholder is priced at $0.</p>

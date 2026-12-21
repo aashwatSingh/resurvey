@@ -280,6 +280,7 @@ ol.checks .amb .ct b { color: var(--amb); }
 .wbar { margin: 0 0.6rem 0.8rem 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line-soft); border-radius: 10px; }
 .wstat { margin: 0 0 0.55rem; font: 0.8rem/1.5 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .wstat b { color: var(--ink); font-weight: 500; }
+.wstat .help { cursor: help; text-decoration: underline dotted var(--line); text-underline-offset: 0.25em; }
 .wctl { display: flex; align-items: center; gap: 0.4rem 0.8rem; flex-wrap: wrap; }
 .winit { font: 0.76rem var(--mono); color: var(--muted); display: inline-flex; align-items: center; gap: 0.4rem; }
 .winit input, .qtri input { font: 0.85rem var(--mono); color: var(--ink); background: transparent; border: 1px solid var(--line);
@@ -558,10 +559,10 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
       apart. Every comparison with 2023 depends on which is right.</div><span class="ct"><b>125</b> found</span></li>
   </ol>
   <p class="note rv">A segment that fails more than one check lands in one bucket, so the checks add up to more than the
-  buckets. In order: any other data anomaly, then ambiguous metadata, then auto-carry, then a baseline-only anomaly (two
-  scores of the 2023 photos that disagree). The baseline-only anomaly is set aside only when the segment would otherwise be
+  buckets. Precedence has three tiers: data anomaly, then ambiguous metadata, then auto-carry. One conditional exception: a
+  baseline-only anomaly (two scores of the 2023 photos that disagree) yields only when the segment would otherwise be
   auto-carried (3 in Brookline), because the new surface replaces the road those photos show; without a carry it
-  is a data anomaly like any other.
+  remains a full data anomaly.
   Guards that send a segment to a person before any check runs (a score outside 0&ndash;100 or a placeholder like 0, no
   area, unreadable work text, a repeated or missing ID): 0 in Brookline. A repeated ID, a missing area or a
   placeholder is priced at $0.</p>
@@ -877,14 +878,14 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
     const zero = q.zr in ZERO_ALWAYS ? `Priced at $0 whatever you decide: ${ZERO_ALWAYS[q.zr]}.` :
       placeholder ? "The survey score is a placeholder, so it has no survey cost: a custom PCI is priced at its full treatment cost." : "";
     box.innerHTML = `<div class="qact" role="group" aria-label="Decision for ${esc(title(q.n))}">
-        <button type="button" data-act="accept_reference" ${pressed("accept_reference")} ${noRef ? `disabled title="No reference score: a placeholder or missing score has nothing to compare against"` : ""}>Accept reference${noRef ? "" : ` ${q.ref}${q.rs ? ` (${q.rs})` : ""}`}</button>
-        <button type="button" data-act="keep_survey" ${pressed("keep_survey")} ${placeholder ? `disabled title="0 and other placeholder scores can't be approved as a real PCI"` : ""}>Keep survey${placeholder ? "" : ` ${q.now}`}</button>
+        <button type="button" data-act="accept_reference" ${pressed("accept_reference")} ${noRef || placeholder ? `disabled title="${placeholder ? "Enter a custom PCI to replace a placeholder or invalid survey score." : "No reference score: a missing score has nothing to compare against"}"` : ""}>Accept reference${noRef ? "" : ` ${q.ref}${q.rs ? ` (${q.rs})` : ""}`}</button>
+        <button type="button" data-act="keep_survey" ${pressed("keep_survey")} ${placeholder ? `disabled title="Placeholder or invalid survey score cannot be kept as PCI."` : ""}>Keep survey${placeholder ? "" : ` ${q.now}`}</button>
         <input class="qcus" inputmode="decimal" placeholder="PCI" aria-label="Custom PCI" value="${d && d.a === "custom" ? d.p : ""}">
         <button type="button" data-act="custom" ${pressed("custom")}>Set custom</button>
         ${d ? `<button type="button" data-act="clear" title="Undo the decision on this street only">Clear</button>` : ""}
       </div>
       <input class="qnote" maxlength="120" placeholder="Note (optional)" aria-label="Reviewer note" value="${esc((store.rows[q.k] || {}).n || "")}">
-      <p class="qerr" role="alert"></p>${zero ? `<p class="qz">${zero}</p>` : ""}`;
+      <p class="qerr" role="alert"></p>${zero ? `<p class="qz">${zero}</p>` : ""}${placeholder && d && d.a === "custom" && q.a > 0 ? `<p class="qz">Full treatment cost from unrated/placeholder baseline</p>` : ""}`;
     const err = box.querySelector(".qerr");
     const custom = box.querySelector(".qcus");
     const note = box.querySelector(".qnote");
@@ -945,7 +946,7 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
       else { reviews += 1; decided += d ? 1 : 0; }
       total += activeDelta(q);
     }
-    wstat.innerHTML = `Reviewed <b>${decided} / ${reviews}</b> · <span title="What your decisions move, beyond the carries as carried">Review delta <b>${signed(total - baselineAutoCarry)}</b></span> · <span title="Carries plus your decisions, against the survey as delivered">Plan delta <b>${signed(total)}</b></span>${overridden ? ` (${overridden} auto-carry overridden)` : ""}`;
+    wstat.innerHTML = `Reviewed <b>${decided} / ${reviews}</b> · <span class="help" title="Exposure change from your triage decisions beyond auto-carried scores">Review delta <b>${signed(total - baselineAutoCarry)}</b></span> · <span class="help" title="Combined exposure change of auto-carries plus your decisions vs. raw survey scores">Plan delta <b>${signed(total)}</b></span>${overridden ? ` (${overridden} auto-carry overridden)` : ""}`;
   }
   function saveWarning() {
     if (canSave) return;

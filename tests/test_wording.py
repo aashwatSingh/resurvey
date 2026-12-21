@@ -49,22 +49,26 @@ def test_south_st_05_is_framed_as_the_reset_rule(text, readme, outlier):
         assert "same post-survey reset rule" in doc and "not proof the reviewer was wrong" in doc
 
 
-def test_precedence_names_all_four_tiers(text, readme, brookline):
-    # The baseline-only anomaly yields only to an auto-carry: with ambiguous metadata it still wins
-    # (two Brookline segments fail both the two-scores and same-year checks; they stay anomalies).
+def test_precedence_is_three_tiers_with_one_conditional_exception(text, readme, brookline):
+    # Three tiers. One exception: a baseline-only (rescored) anomaly yields only to an auto-carry; without
+    # a carry it is a full data anomaly (two Brookline segments fail rescored + same_year and stay anomalies).
     vs = checks.run(brookline)
     set_aside = sum(1 for v in vs if v.status == checks.AUTO_CARRY and any(f.check == "rescored" for f in v.findings))
     both = sum(1 for v in vs if {f.check for f in v.findings} == {"rescored", "same_year"})
     assert set_aside == 3 and both == 2
     assert all(v.status == checks.REVIEW_DATA_ANOMALY for v in vs
                if {f.check for f in v.findings} == {"rescored", "same_year"})
-    order = "any other data anomaly, then ambiguous metadata, then auto-carry"
-    rule = "is set aside only when the segment would otherwise be auto-carried"
+    order = "data anomaly, then ambiguous metadata, then auto-carry"
+    rule = "yields only when the segment would otherwise be auto-carried"
     for doc in (text, readme, _flat(checks.__doc__)):
         assert order in doc and rule in doc
+        assert "then a baseline-only" not in doc
     assert f"auto-carried ({set_aside} in Brookline)" in text
     assert f"auto-carried ({set_aside} in Brookline)" in readme
-    assert "strictest bucket" not in text + readme + checks.__doc__
+    assert "remains a full data anomaly" in text and "remains a full data anomaly" in readme
+    banned = ("four tier", "four-tier", "4 tier", "4-tier", "strictest bucket", "all four tiers")
+    blob = (text + readme + checks.__doc__ + inspect.getsource(checks.Verdict)).lower()
+    assert not [w for w in banned if w in blob]
 
 
 def test_defer_band_is_priced_not_free(text, readme):
@@ -93,3 +97,19 @@ def test_negative_drift_is_relative_to_the_baseline(text, readme, beverly):
         assert "relative to the 1.3/yr default baseline" in doc
         assert "not a claim that the change is physically impossible" in doc
     assert "faster than aging allows" not in text
+
+
+def test_ingest_format_is_stated_under_the_quickstart(readme):
+    q = readme.split("## Quickstart", 1)[1].split("## What it finds", 1)[0]
+    assert "flat one-row-per-segment CSV or GeoJSON" in q and "length * width" in q
+
+
+def test_workbench_text_and_sentinel_rule():
+    js = (ROOT / "resurvey" / "static" / "report.js").read_text()
+    # Both buttons are disabled on every sentinel row, each with its reason; custom is the one way out.
+    assert "Placeholder or invalid survey score cannot be kept as PCI." in js
+    assert "Enter a custom PCI to replace a placeholder or invalid survey score." in js
+    assert re.search(r'accept_reference"[^`]*\$\{noRef \|\| placeholder \?', js)
+    assert "Full treatment cost from unrated/placeholder baseline" in js
+    assert "Exposure change from your triage decisions beyond auto-carried scores" in js
+    assert "Combined exposure change of auto-carries plus your decisions vs. raw survey scores" in js
