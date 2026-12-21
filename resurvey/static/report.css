@@ -257,6 +257,39 @@ ol.checks .amb .ct b { color: var(--amb); }
 .qdetail dd { margin: 0; }
 .qmore { padding: 0.9rem; font-size: 0.9rem; font-style: italic; color: var(--muted); }
 
+/* The workbench: filters, a status bar, and triage on the open row only */
+.board-head .tools { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.fsearch { font: 400 0.95rem/1 var(--serif); color: var(--ink); background: transparent; border: 1px solid var(--line);
+  border-radius: 999px; padding: 0.62em 1em; width: 11rem; }
+.fsearch::placeholder { color: var(--muted); }
+.fsearch:focus { border-color: oklch(0.88 0.12 95 / 0.6); outline: none; }
+.wbar { margin: 0 0.6rem 0.8rem 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line-soft); border-radius: 10px; }
+.wstat { margin: 0 0 0.55rem; font: 0.8rem/1.5 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.wstat b { color: var(--ink); font-weight: 500; }
+.wctl { display: flex; align-items: center; gap: 0.4rem 0.8rem; flex-wrap: wrap; }
+.winit { font: 0.76rem var(--mono); color: var(--muted); display: inline-flex; align-items: center; gap: 0.4rem; }
+.winit input, .qtri input { font: 0.85rem var(--mono); color: var(--ink); background: transparent; border: 1px solid var(--line);
+  border-radius: 6px; padding: 0.3em 0.45em; }
+.winit input { width: 4.2em; text-transform: uppercase; }
+.wlink { background: none; border: 0; padding: 0.2em 0; color: var(--muted); font: italic 0.9rem var(--serif); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 0.2em; text-decoration-color: var(--line); }
+.wlink:hover { color: var(--ink); }
+.wsave { margin: 0.5rem 0 0; font-size: 0.82rem; font-style: italic; color: var(--muted); }
+.wsave.warn { color: var(--anom); }
+.qdone { margin-left: 0.4em; padding: 0 0.35em; border: 1px solid var(--line); border-radius: 3px; color: var(--ink-2); }
+.qtri { margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px dashed var(--line-soft); }
+.qtri .qact { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.qtri .qact button { font: 0.8rem var(--mono); color: var(--ink-2); background: transparent; border: 1px solid var(--line);
+  border-radius: 6px; padding: 0.4em 0.6em; cursor: pointer; }
+.qtri .qact button:hover:not(:disabled) { border-color: oklch(0.88 0.12 95 / 0.6); color: var(--ink); }
+.qtri .qact button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.qtri .qact button:disabled { opacity: 0.4; cursor: not-allowed; }
+.qtri .qcus { width: 5em; }
+.qtri .qnote { width: 100%; margin-top: 0.5rem; box-sizing: border-box; font-family: var(--serif); font-size: 0.9rem; }
+.qtri .qerr { margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--anom); }
+.qtri .qerr:empty { display: none; }
+.qtri .qz { margin: 0.4rem 0 0; font-size: 0.85rem; font-style: italic; color: var(--muted); }
+
 .limits { padding-left: 1.15rem; max-width: 68ch; }
 .limits li { margin: 0.55rem 0; padding-left: 0.3rem; }
 .limits li::marker { color: var(--paint); }
@@ -283,7 +316,7 @@ footer { margin-top: 5rem; padding-top: 1.5rem; border-top: 1px solid var(--line
   .map path.review, .map path.proposed, .map path.ambiguous { stroke: Highlight; }
 }
 @media print {
-  canvas.terrain, .bar, .skip, .legend { display: none; }
+  canvas.terrain, .bar, .skip, .legend, .tools, .wctl, .qtri { display: none; }
 }
 
 @media (max-width: 1000px) {

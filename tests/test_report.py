@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from resurvey import checks, evaluate, network, report
+from resurvey import checks, evaluate, export, network, plan, report
 
 ROOT = Path(__file__).resolve().parent.parent
 BUCKETS = {checks.AUTO_CARRY, checks.REVIEW_DATA_ANOMALY, checks.REVIEW_AMBIGUOUS_METADATA}
@@ -29,7 +29,7 @@ def test_committed_page_is_the_current_build(page):
 
 
 def test_map_contract(data):
-    assert set(data) == {"segs", "queue", "W", "H"}
+    assert set(data) == {"segs", "queue", "W", "H", "bands", "sha", "town"}
     for s in data["segs"]:
         assert set(s) == {"i", "d", "s", "n", "b", "now"} and s["s"] in STATES
 
@@ -126,3 +126,106 @@ def test_page_quotes_the_new_diagnostics(page, data, brookline, beverly):
     assert f"{j.missing_ids} rows with no ID" in text and f"{j.duplicate_ids} IDs on more than one row" in text
     tagged = {q["i"] for q in data["queue"] if q.get("cl") is not None}
     assert tagged == {v.id[:8] for v in cliffs}
+
+
+# The reviewer workbench: the page prices decisions with plan.py's own bands and exports the same
+# schema as python -m resurvey run.
+
+JS = (ROOT / "resurvey" / "static" / "report.js").read_text()
+ZERO_REASONS = {None, "sentinel", "dup_id", "missing_id", "no_area"}
+
+
+def _js_list(name):
+    m = re.search(rf"const {name} = \[(.*?)\];", JS, re.S)
+    assert m, name
+    return re.findall(r'"(\w+)"', m.group(1))
+
+
+def _js_function(name):
+    """The body of `function name(...) { ... }` in report.js, braces balanced."""
+    start = JS.index(f"function {name}(")
+    i = JS.index("{", start)
+    depth = 0
+    for j in range(i, len(JS)):
+        depth += {"{": 1, "}": -1}.get(JS[j], 0)
+        if depth == 0:
+            return JS[i + 1:j]
+    raise AssertionError(name)
+
+
+def test_page_embeds_plan_bands_and_the_snapshot_hash(data, brookline):
+    assert data["bands"] == {"cutoffs": [b.above for b in plan.BANDS[:-1]],
+                             "rates": [b.unit_cost for b in plan.BANDS],
+                             "names": [b.name for b in plan.BANDS]}
+    canonical = json.dumps(brookline, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    assert data["sha"] == __import__("hashlib").sha256(canonical.encode("utf-8")).hexdigest()
+    assert data["town"] == "brookline"
+
+
+def test_queue_rows_carry_the_handoff_fields(data, brookline):
+    cfg = checks.Config()
+    vs = checks.run(brookline, cfg)
+    by = {}
+    for q in data["queue"]:
+        assert {"id", "k", "a", "ref", "rs", "zr", "pb"} <= set(q)
+        assert q["zr"] in ZERO_REASONS and q["rs"] in (None, "record", "aged")
+        assert q["k"] not in by
+        by[q["k"]] = q
+        if q["zr"] is None and q["ref"] is not None and q["a"]:
+            # The browser's accept-reference price is the pipeline's: same bands, same reference.
+            assert abs(plan.signed_cost_delta(q["now"], q["ref"], q["a"]) - q["sd"]) <= 1
+    assert len(by) == sum(v.flagged for v in vs)
+
+
+def _js_number(x):
+    return int(x) if isinstance(x, float) and x.is_integer() else x
+
+
+def page_csv(data):
+    """The untouched handoff CSV the browser builds from the page data, mirrored here line for line."""
+    rows = []
+    for q in data["queue"]:
+        carried = q["st"] == checks.AUTO_CARRY
+        rows.append({k: _js_number(x) for k, x in {
+            "segment_id": q["id"], "name": "" if q["n"] == q["id"] else q["n"], "bucket": q["st"],
+            "findings": ";".join(f["c"] for f in q["f"]), "prior_pci": q["pb"], "survey_pci": q["now"],
+            "reference_pci": q["ref"], "reference_source": q["rs"] or "", "signed_cost_delta": q["sd"],
+            "abs_cost_delta": q["usd"], "boundary_cliff": q["cl"] is not None, "cliff_edge": q["cl"],
+            "area_sy": q["a"], "detail": " | ".join(f["d"] for f in q["f"]),
+            "reviewer_action": "auto_carry" if carried else "pending",
+            "approved_pci": q["ref"] if carried else None, "reviewer_initials": "", "reviewer_note": "",
+        }.items()})
+    rows.sort(key=lambda r: (-r["abs_cost_delta"], r["segment_id"]))
+    return export.to_csv(rows)
+
+
+def test_page_handoff_matches_the_cli_queue(data, brookline):
+    cfg = checks.Config()
+    assert page_csv(data) == export.to_csv(export.queue_rows(checks.run(brookline, cfg), cfg))
+
+
+def test_report_js_columns_match_export():
+    assert tuple(_js_list("COLUMNS")) == export.QUEUE_COLUMNS
+    assert tuple(_js_list("TEXT")) == export.TEXT_COLUMNS
+
+
+def test_report_js_prices_only_from_the_page_bands():
+    body = _js_function("cost")
+    assert "data.bands" in body
+    for rate in (b.unit_cost for b in plan.BANDS):
+        if rate:
+            assert not re.search(rf"(?<![\w.]){rate}(?![\w.])", body), rate
+    assert not re.search(r"(?<![\w.])(45|95|160)(?![\w.])", JS)   # nowhere else either
+
+
+def test_report_js_knows_the_five_actions_and_zero_reasons():
+    for word in ("auto_carry", "pending", "accept_reference", "keep_survey", "custom",
+                 "sentinel", "dup_id", "missing_id", "no_area", "encodeURIComponent", "decodeURIComponent",
+                 "history.replaceState", "localStorage"):
+        assert f'{word}' in JS, word
+
+
+def test_page_has_the_workbench_controls(page):
+    for el in ('id="fcliff"', 'id="fsearch"', 'id="wstat"', 'id="winit"', 'id="wexport"', 'id="wfilt"',
+               'id="wreset"'):
+        assert el in page, el

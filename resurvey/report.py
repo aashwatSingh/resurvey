@@ -8,12 +8,13 @@ plus its fonts.
 from __future__ import annotations
 
 import collections
+import hashlib
 import html
 import json
 import math
 from pathlib import Path
 
-from . import checks, evaluate, network, plan, treatments
+from . import checks, evaluate, export, network, plan, treatments
 from .__main__ import load
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -126,6 +127,13 @@ def project(snapshot: dict):
 
 # ---------------------------------------------------------------- page
 
+def snapshot_sha(snapshot: dict) -> str:
+    """SHA-256 of the snapshot's content, not its file bytes: a checkout that rewrites line endings
+    builds the same page. The workbench keys saved reviews by it."""
+    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def build() -> str:
     brookline, beverly = load("brookline"), load("beverly")
     cfg = checks.Config()
@@ -209,8 +217,16 @@ def build() -> str:
         segs.append({"i": v.id[:8], "d": path(s["geometry"]), "s": state, "n": v.name,
                      "b": round(v.before, 1), "now": v.now})
     queue = []
+    # The handoff columns come from export.queue_rows, so the page's CSV and the command's are one schema.
+    handoff = {r["_i"]: r for r in export.queue_rows(verdicts, cfg)}
+    index = {id(v): i for i, v in enumerate(verdicts)}
+    ids = collections.Counter(v.id for v in verdicts)
     for v in sorted((v for v in verdicts if v.flagged), key=lambda v: -v.dollars_at_stake):
         s = by_id[v.id]
+        i = index[id(v)]
+        h = handoff[i]
+        # A reviewer's decision is saved under k: the segment ID, or the row when the ID can't name one.
+        k = v.id if v.id and ids[v.id] == 1 else f"{v.id}#{i}" if v.id else f"row:{i}"
         r = s["review"]
         did = ("adjusted to " + f"{r['adjusted_2025']:g}") if r["status"] == "Reviewed & Adjusted" else (
             "looked at, left as is" if (r["status"] or r["photo_2023"] or r["photo_2025"]) else "not looked at")
@@ -230,8 +246,12 @@ def build() -> str:
                   for f in v.findings],
             "w": [f"{w['treatment']} {w['year'] or ''}".strip() for w in s["work"]],
             "did": did, "note": r["notes"],
+            "id": h["segment_id"], "k": k, "a": h["area_sy"], "pb": h["prior_pci"], "ref": h["reference_pci"],
+            "rs": h["reference_source"] or None, "zr": export.zero_reason(v),
         })
-    data = {"segs": segs, "queue": queue, "W": W, "H": round(H, 1)}
+    data = {"segs": segs, "queue": queue, "W": W, "H": round(H, 1), "town": "brookline", "sha": snapshot_sha(brookline),
+            "bands": {"cutoffs": [b.above for b in plan.BANDS[:-1]], "rates": [b.unit_cost for b in plan.BANDS],
+                      "names": [b.name for b in plan.BANDS]}}
 
     css = (STATIC / "report.css").read_text()
     js = (STATIC / "report.js").read_text() + "\n" + (STATIC / "page.js").read_text()
@@ -489,6 +509,10 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
       <button type="button" class="chip" data-filter="review" aria-pressed="false" title="The scores don&rsquo;t add up against the record"><i class="sw rev"></i>Data anomaly <b>{by_state['review']}</b></button>
       <button type="button" class="chip" data-filter="ambiguous" aria-pressed="false" title="The record can&rsquo;t say which way it goes"><i class="sw amb"></i>Ambiguous record <b>{by_state['ambiguous']}</b></button>
     </div>
+    <div class="tools" role="group" aria-label="Narrow the queue">
+      <button type="button" class="chip" id="fcliff" aria-pressed="false" title="Flags whose dollars hang on one cutoff within {cfg.cliff_margin:g} points of the survey score">Cliffs only <b>{len(cliffs)}</b></button>
+      <input type="search" id="fsearch" class="fsearch" placeholder="Street or ID" aria-label="Search the queue by street name or segment ID" autocomplete="off" spellcheck="false">
+    </div>
   </div>
   <div class="board-body">
     <figure class="map panel">
@@ -499,6 +523,16 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
     </figure>
     <div class="queue panel">
       <p class="qhead" title="Treatment cost if the record holds, against the survey as delivered. Savings: the survey budgets more than the record supports. Shortfall: less. A PCI-band treatment exposure proxy, not a paving budget.">The queue, by plan dollars at stake</p>
+      <div class="wbar" id="wbar">
+        <p class="wstat" id="wstat" aria-live="polite"></p>
+        <div class="wctl">
+          <label class="winit">Initials <input id="winit" maxlength="4" size="4" autocomplete="off" spellcheck="false" aria-describedby="wsave"></label>
+          <button type="button" class="btn btn-small" id="wexport" title="Every row in the queue, whatever the filters show, with your decisions">Export full handoff ({score.flagged})</button>
+          <button type="button" class="wlink" id="wfilt" hidden>filtered (<span class="num">0</span>)</button>
+          <button type="button" class="wlink" id="wreset">Reset reviews</button>
+        </div>
+        <p class="wsave" id="wsave">Decisions stay in this browser only, tied to this snapshot. Export to hand them on.</p>
+      </div>
       <ol id="queue" class="qlist"></ol>
     </div>
   </div>

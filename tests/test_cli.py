@@ -187,3 +187,52 @@ def test_text_cells_are_escaped_and_numbers_are_not():
     assert got["boundary_cliff"] == "false"
     assert set(export.TEXT_COLUMNS) < set(export.QUEUE_COLUMNS)
     assert not {"signed_cost_delta", "abs_cost_delta", "survey_pci", "reference_pci"} & set(export.TEXT_COLUMNS)
+
+
+def test_cli_prefills_the_reviewer_columns(tmp_path):
+    _run(tmp_path)
+    rows = _queue(tmp_path)
+    assert list(rows[0])[-4:] == ["reviewer_action", "approved_pci", "reviewer_initials", "reviewer_note"]
+    for r in rows:
+        if r["bucket"] == checks.AUTO_CARRY:
+            assert (r["reviewer_action"], r["approved_pci"]) == ("auto_carry", r["reference_pci"])
+        else:
+            assert (r["reviewer_action"], r["approved_pci"]) == ("pending", "")
+        assert r["reviewer_initials"] == r["reviewer_note"] == ""
+
+
+def test_zero_reasons(tmp_path):
+    snap = ingest.load(EX / "sample_town.csv", json.loads((EX / "sample_mapping.json").read_text()))
+    got = {v.name: export.zero_reason(v) for v in checks.run(snap) if v.flagged}
+    assert got["Willow St"] == "dup_id" and got["Chestnut St"] == "missing_id"
+    assert got["Poplar St"] == "no_area" and got["Hickory Dr"] == "sentinel"
+    assert {n for n, z in got.items() if z} == {"Willow St", "Chestnut St", "Poplar St", "Hickory Dr"}
+
+
+def test_readme_quickstart_runs(tmp_path):
+    readme = (ROOT / "README.md").read_text()
+    block = readme.split("## Quickstart", 1)[1].split("```bash", 1)[1].split("```", 1)[0]
+    lines = block.strip().splitlines()
+    assert len(lines) == 5
+    args = " ".join(l.rstrip("\\ ").strip() for l in lines).split()
+    assert args[:4] == ["python", "-m", "resurvey", "run"]
+    args[args.index("--out-dir") + 1] = str(tmp_path)
+    r = _cli(*args[3:])
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "review_queue.csv").exists()
+
+
+def test_rounded_scores_never_change_the_treatment_band(brookline):
+    # Carlton St-03's aged reference is 90.0013: Defer Maintenance. Rounded to 90.00 it would price as
+    # Routine, and a reviewer accepting it in the browser would move $568 the pipeline never priced.
+    assert export.score_value(90.00128678986995) == 90.01
+    assert export.score_value(64.996) == 65.0 and export.score_value(65.004) == 65.01
+    assert export.score_value(57.3805) == 57.38
+    cfg = checks.Config()
+    for r in export.queue_rows(checks.run(brookline, cfg), cfg):
+        for col in ("prior_pci", "survey_pci", "reference_pci", "approved_pci"):
+            assert r[col] is None or isinstance(r[col], (int, float))
+    for v in checks.run(brookline, cfg):
+        ref, _ = export.reference_pci(v, cfg)
+        if v.flagged and ref is not None:
+            assert plan.band(export.score_value(ref)) == plan.band(ref)

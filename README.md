@@ -12,6 +12,26 @@ from 2017 to 2025).
 
 Demo: <https://aashwatsingh.github.io/resurvey/>
 
+## Quickstart
+
+Python 3.10+, standard library only. Run the checks on the synthetic sample town in `examples/`:
+
+```bash
+python -m resurvey run \
+  --segments examples/sample_town.csv \
+  --mapping examples/sample_mapping.json \
+  --config examples/sample_config.json \
+  --out-dir out
+```
+
+`out/` then holds `diagnostics.json` and `review_queue.csv`; point `--segments` at a `.geojson` file to get
+`review_queue.geojson` for a GIS as well. [Another town](#another-town) covers the mapping.
+
+On the demo page, the queue is a reviewer workbench: filter by bucket, boundary cliffs or street, open a row to
+accept the reference score, keep the survey or set a custom PCI with a note, and export the full handoff CSV
+(every row, whatever the filters show; the same columns as `review_queue.csv`). Decisions are saved only in your
+browser, tied to the snapshot, and the filters and open row are kept in the address so a view can be shared.
+
 ## What it finds
 
 | | |
@@ -117,8 +137,10 @@ tolerance). The run writes:
   by bucket (one delta per segment); boundary cliffs; the resolved config and the inputs' SHA-256.
 - `review_queue.csv`: one row per flagged segment, largest dollar change first, with its bucket, findings, prior,
   survey and reference scores (and whether the reference comes from the record or from aging), the signed and
-  absolute cost delta, the boundary-cliff flag and cutoff, area and detail. Text cells that start like a formula
-  get a leading `'`; numbers are left alone.
+  absolute cost delta, the boundary-cliff flag and cutoff, area and detail, then four reviewer columns:
+  `reviewer_action` (`auto_carry` with the carried score as `approved_pci`, or `pending`), `approved_pci`,
+  `reviewer_initials` and `reviewer_note`, which the demo page's handoff export fills in. Text cells that start
+  like a formula get a leading `'`; numbers are left alone.
 - `review_queue.geojson`, when the input has geometry: the same rows on their shapes, for a GIS.
 
 The files are identical from run to run. `examples/sample_town.csv` is 15 made-up rows, one for each kind of flag.

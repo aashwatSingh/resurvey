@@ -10,6 +10,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 from dataclasses import asdict
 from pathlib import Path
 from typing import Optional
@@ -19,9 +20,14 @@ from .checks import Config, Verdict
 
 QUEUE_COLUMNS = ("segment_id", "name", "bucket", "findings", "prior_pci", "survey_pci", "reference_pci",
                  "reference_source", "signed_cost_delta", "abs_cost_delta", "boundary_cliff", "cliff_edge",
-                 "area_sy", "detail")
-# Free text from the input or the checks: quoted, and guarded against spreadsheet formulas.
-TEXT_COLUMNS = ("segment_id", "name", "bucket", "findings", "reference_source", "detail")
+                 "area_sy", "detail", "reviewer_action", "approved_pci", "reviewer_initials", "reviewer_note")
+# Free text from the input, the checks or a reviewer: quoted, and guarded against spreadsheet formulas.
+TEXT_COLUMNS = ("segment_id", "name", "bucket", "findings", "reference_source", "detail", "reviewer_action",
+                "reviewer_initials", "reviewer_note")
+# Why a flag is priced at $0, as the reviewer workbench needs to know (checks._price prices these at $0).
+# A placeholder or impossible score has no survey cost; the others can't be priced even with a score.
+_ZERO = (("duplicate_id", "dup_id"), ("no_id", "missing_id"), ("no_area", "no_area"),
+         ("sentinel_score", "sentinel"), ("invalid_score", "sentinel"))
 _FORMULA = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -38,11 +44,29 @@ def reference_pci(v: Verdict, cfg: Config) -> tuple[Optional[float], Optional[st
     return v.before - cfg.baseline_aging_per_year * v.elapsed_years, "aged"
 
 
+def zero_reason(v: Verdict) -> Optional[str]:
+    """None, or why the flag is priced at $0: "dup_id", "missing_id", "no_area" or "sentinel"."""
+    found = {f.check for f in v.findings}
+    return next((reason for check, reason in _ZERO if check in found), None)
+
+
 def _num(x, places: int = 2):
     if x is None:
         return None
     r = round(float(x), places)
     return int(r) if r == int(r) else r
+
+
+def score_value(x):
+    """A score for the CSV and the page: two decimals, unless rounding would carry it across a strict
+    treatment cutoff (an aged 90.0013 is Defer; 90.00 is Routine). Then it rounds away from the cutoff,
+    so a score read back from the export is always priced in the band the pipeline priced."""
+    if x is None:
+        return None
+    r = _num(x)
+    if checks.valid_score(x) and plan.band(r) != plan.band(x):
+        r = _num((math.floor if r > x else math.ceil)(x * 100) / 100)
+    return r
 
 
 def queue_rows(verdicts: list[Verdict], cfg: Config) -> list[dict]:
@@ -55,13 +79,17 @@ def queue_rows(verdicts: list[Verdict], cfg: Config) -> list[dict]:
         rows.append({"_i": i,
             "segment_id": v.id or "", "name": v.name if v.name != v.id else "",
             "bucket": v.status, "findings": ";".join(f.check for f in v.findings),
-            "prior_pci": _num(v.before) if checks._number(v.before) else None,
-            "survey_pci": _num(v.now) if checks._number(v.now) else None,
-            "reference_pci": _num(ref), "reference_source": source or "",
+            "prior_pci": score_value(v.before) if checks._number(v.before) else None,
+            "survey_pci": score_value(v.now) if checks._number(v.now) else None,
+            "reference_pci": score_value(ref), "reference_source": source or "",
             "signed_cost_delta": _num(v.signed_cost_delta, 0), "abs_cost_delta": _num(v.dollars_at_stake, 0),
             "boundary_cliff": v.boundary_cliff, "cliff_edge": _num(v.cliff_edge),
             "area_sy": _num(v.area_sy) if v.area_sy else None,
             "detail": " | ".join(f.detail for f in v.findings),
+            # Untouched: a carry is applied as carried, a review waits for a person.
+            "reviewer_action": "auto_carry" if v.status == checks.AUTO_CARRY else "pending",
+            "approved_pci": score_value(ref) if v.status == checks.AUTO_CARRY else None,
+            "reviewer_initials": "", "reviewer_note": "",
         })
     rows.sort(key=lambda r: (-r["abs_cost_delta"], r["segment_id"]))
     return rows
