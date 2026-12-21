@@ -300,7 +300,7 @@ def check(segment: dict, prev: Survey, now: Survey, cfg: Config = Config()) -> V
                 pass  # paved around the earlier survey, and the road looks it
             elif current < cfg.paved_floor:
                 v.findings.append(Finding(
-                    "not_seen", "Paving on record, not on the road",
+                    "not_seen", "Low score despite recent paving",
                     f"{t} on record in {y}, before this survey, but the road scored {current:.1f}. "
                     "The date, the extent of the work, or the work itself needs checking.", implied=reset))
             elif current < reset - cfg.reset_margin and y > prev.year:
@@ -330,6 +330,11 @@ def check(segment: dict, prev: Survey, now: Survey, cfg: Config = Config()) -> V
                 f"that starts in {v.start_band} is expected to lose at most about {limit:.0f} in that time.",
                 explanation=utility))
 
+    if any(f.status == AUTO_CARRY for f in v.findings):
+        for f in v.findings:
+            if f.check in BASELINE_ONLY:
+                f.explanation = ("The paving after the survey replaces the road these photos show, so this "
+                                 "doesn't change the score the paving sets.")
     _price(v, cfg)
     return v
 

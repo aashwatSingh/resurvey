@@ -245,6 +245,8 @@ ol.checks .amb .ct b { color: var(--amb); }
 .qusd { font: 500 0.85rem var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .qc { grid-column: 1 / -1; font: 0.8rem var(--mono); color: var(--muted); }
 .qt { grid-column: 1 / -1; font-size: 0.9rem; font-style: italic; color: var(--muted); }
+.qcliff { margin-left: 0.4em; padding: 0 0.35em; border: 1px dashed var(--amb); border-radius: 3px; color: var(--amb); }
+.tbl td.v { font-family: inherit; text-align: left; } .tbl td.drift { color: var(--anom); } .pairs td { white-space: nowrap; } .xscroll { overflow-x: auto; }
 .qlist > li { border-top: 1px solid var(--line-soft); }
 .qlist > li[hidden] { display: none; }
 .qdetail { padding: 0.2rem 0.6rem 1rem 0.9rem; font-size: 0.93rem; line-height: 1.5; color: var(--ink-2); }

@@ -42,11 +42,18 @@ def signed(x: float, digits: int = 1) -> str:
 
 
 VERDICT = {network.DRIFT: ("Systematic positive drift", "drift"),
+           network.NEGATIVE_DRIFT: ("Systematic negative drift", "drift"),
            network.CONSISTENT: ("Consistent", "consistent"),
            network.COPIED: ("Copied", "copied")}
 STATE = {checks.AUTO_CARRY: "proposed", checks.REVIEW_DATA_ANOMALY: "review",
          checks.REVIEW_AMBIGUOUS_METADATA: "ambiguous"}
 RESURFACING = ("resurfaced", "same_year", "not_seen", "resurfaced_low")
+# Plain names for the thresholds the sensitivity sweep moves.
+SWEEP_NAMES = {"gain_tolerance": "the rise tolerance", "patched_gain_tolerance": "the rise tolerance with patching",
+               "drop_noise": "the drop noise", "drop_rate": "the drop rate", "rescore_tolerance": "the two-scores tolerance",
+               "reset_margin": "the reset margin", "paved_floor": "the paved floor", "new_surface": "the new-surface score"}
+PROXY = ("Dollar figures are a PCI-band treatment exposure proxy (Brookline&rsquo;s treatment matrix times area), "
+         "not a capital-optimization paving budget.")
 
 
 # ---------------------------------------------------------------- charts
@@ -82,7 +89,9 @@ def strip(p: network.PairCheck, title: str, note: str) -> str:
     if p.bias is not None and p.sd is not None:
         ba = (f'<p class="nums ba" title="Bland&ndash;Altman: mean change, its standard deviation, and the range '
               f'95% of untouched streets fall in">bias <b>{signed(p.bias)}</b> &middot; sd {p.sd:.1f} &middot; '
-              f'95% within {signed(p.loa_low)} to {signed(p.loa_high)} &middot; {pct(p.share_beyond_5)} moved &gt;5</p>')
+              f'95% within {signed(p.loa_low)} to {signed(p.loa_high)} &middot; {pct(p.share_beyond_5)} moved &gt;5</p>'
+              f'<p class="nums ba" title="Observed, not assumed normal: the 5th and 95th percentile change and the '
+              f'interquartile range">observed 5th&ndash;95th {signed(p.p05)} to {signed(p.p95)} &middot; IQR {p.iqr:.1f}</p>')
     else:
         ba = ""
     return f"""
@@ -157,12 +166,26 @@ def build() -> str:
     ind_flagged = sum(1 for v in verdicts if any(f.check not in evaluate.MIRRORS_REVIEWERS for f in v.findings))
     missed_round = sum(1 for v, value in score.missed if value is not None and value == round(value))
     by_state = collections.Counter(STATE[v.status] for v in verdicts if v.flagged)
-    # Treatment cost if the record (or, for a drop, ordinary aging) holds, against the survey as delivered.
-    # Negative: the survey budgets more than the record supports. Positive: less.
-    money_by = {st: [0.0, 0.0] for st in STATE}
-    for v in verdicts:
-        if v.flagged:
-            money_by[v.status][v.signed_cost_delta > 0] += v.signed_cost_delta
+    # Treatment cost if the record (or, for a drop, ordinary aging) holds, against the survey as delivered,
+    # one delta per flagged segment. Negative: the survey budgets more than the record supports. Positive: less.
+    exposure = plan.exposure(verdicts)
+
+    def ex(*statuses, side):
+        return sum(exposure.get(st, {}).get(side, 0.0) for st in statuses)
+    reviews = (checks.REVIEW_DATA_ANOMALY, checks.REVIEW_AMBIGUOUS_METADATA)
+    cliffs = sorted((v for v in verdicts if v.boundary_cliff), key=lambda v: -v.dollars_at_stake)
+    top_cliff = cliffs[0]
+    big_cliffs = sum(v.boundary_cliff for v in sorted((v for v in verdicts if v.flagged),
+                                                      key=lambda v: -v.dollars_at_stake)[:10])
+    sweep = evaluate.sensitivity(brookline, cfg)
+    flag_lo, flag_hi = sweep.range("flagged")
+    rec_lo, rec_hi = sweep.range("recall_all")
+    ind_lo, ind_hi = sweep.range("recall_independent")
+    touchy = max(sweep.runs, key=lambda r: abs(r.flagged - sweep.baseline.flagged))
+    pairs = [("Brookline", "as published", pub), ("Brookline", "2023 scored again", again)] + [
+        ("Beverly", "", p) for p in network.history(beverly, cfg)]
+    neg = [p for _, _, p in pairs if p.verdict == network.NEGATIVE_DRIFT]
+    bj, vj = pub.join, b2425.join
     elapsed = pub.elapsed_years
     drop_limit = checks.drop_threshold(70.0, elapsed, cfg)
     aging = cfg.baseline_aging_per_year * elapsed
@@ -190,6 +213,7 @@ def build() -> str:
             "usd": round(v.dollars_at_stake), "rev": v.needs_review,
             "st": v.status, "sd": round(v.signed_cost_delta), "sb": v.start_band,
             "db": None if v.distance_to_band is None else round(v.distance_to_band, 1),
+            "cl": v.cliff_edge,
             # A finding's proposal is shown as one only when the whole segment auto-carries;
             # otherwise it is what the record implies, for the person deciding.
             "f": [{"c": f.check, "t": f.title, "d": f.detail, "x": f.explanation,
@@ -206,8 +230,16 @@ def build() -> str:
 
     counts = {k: score.by_check.get(k, {"flagged": 0, "adjusted": 0, "reviewed": 0})
               for k in ("resurfaced", "same_year", "not_seen", "resurfaced_low", "gain", "drop", "rescored")}
+    # Check 3 is two findings: under the paved floor (not_seen) or well under the reset (resurfaced_low).
+    counts["low_paved"] = {k: counts["not_seen"][k] + counts["resurfaced_low"][k] for k in counts["not_seen"]}
     guards = sum(c["flagged"] for k, c in score.by_check.items()
-                 if k in ("unreadable_work", "duplicate_id", "no_area", "invalid_score"))
+                 if k in ("unreadable_work", "duplicate_id", "no_id", "no_area", "invalid_score", "sentinel_score"))
+    pair_rows = "".join(
+        f'<tr><th scope=row>{town} {p.prev}&ndash;{p.now}{(", " + e(what)) if what else ""}</th>'
+        f'<td>{p.untouched:,}</td><td>{signed(p.median_change)}</td>'
+        f'<td>{signed(p.expected_change)} &plusmn; {p.drift_tolerance:g}</td>'
+        f'<td>{signed(p.p05)} to {signed(p.p95)}</td><td class="v {VERDICT[p.verdict][1]}">{VERDICT[p.verdict][0]}</td></tr>'
+        for town, what, p in pairs)
 
     def row(key, title):
         c = counts[key]
@@ -216,7 +248,9 @@ def build() -> str:
 
     top_unreviewed = "".join(
         f"<li><span class=n>{e(v.name.title())}</span><span class=c>{v.before:.1f} &rarr; {v.now:.1f}</span>"
-        f"<span class=t>{e(v.findings[0].title)}</span><span class=usd>{money(v.dollars_at_stake)}</span></li>"
+        f"<span class=t>{e(v.findings[0].title)}"
+        f"{f' <span class=qcliff>cliff {v.cliff_edge:g}</span>' if v.boundary_cliff else ''}</span>"
+        f"<span class=usd>{money(v.dollars_at_stake)}</span></li>"
         for v in score.unreviewed[:5])
 
     note_chips = "".join(f"<li><q>{e(n)}</q><span>{c}</span></li>" for n, c in notes.most_common(6))
@@ -295,14 +329,26 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
   <h2 class="rv">Survey against baseline</h2>
   <p class="rv">Pavement only gets worse until someone works on it. So among streets with <em>no</em> work on record
   between two surveys, the middle change should be a small loss: about {aging:.1f} points over Brookline&rsquo;s
-  {elapsed:.1f} years at {cfg.baseline_aging_per_year:g} a year. When the middle street gains instead, the two surveys disagree
-  systematically, and the reason should be found before any street-by-street comparison is trusted. Streets whose
-  notes or work text can&rsquo;t be read are set aside, not counted as untouched.</p>
+  {elapsed:.1f} years at {cfg.baseline_aging_per_year:g} a year. When the middle street sits more than {cfg.drift_tolerance:g}
+  points above that, the two surveys disagree systematically, and the reason should be found before any street-by-street
+  comparison is trusted. Streets whose notes or work text can&rsquo;t be read are set aside, not counted as untouched, and
+  so are placeholder scores (0, &minus;1, &minus;999).</p>
   <div class="panel strips rv">
     {strip(pub, "Brookline, 2023 to 2025, as published", f"{pct(pub.share_risen)} of untouched streets rose. The mean ({signed(pub.bias)}) sits below the median because a few streets fell far; the verdict follows the median. The town&rsquo;s layer later scored the 2023 photos again.")}
     {strip(again, "Brookline, 2023 scored again, to 2025", f"Same streets, same 2025 scores. Against the 2023 photos scored again, {pct(again.share_risen)} rose: the scoring noise.")}
     {strip(b2324, "Beverly, 2023 to 2024", "One year of ordinary aging.")}
     {strip(b2425, "Beverly, 2024 to 2025", f"{pct(b2425.share_risen)} of untouched streets rose, {pct(b2425.share_risen_past_noise)} by more than {cfg.gain_tolerance:g} points; {b2425.quarantined} with unreadable work notes set aside. Nothing in the layer re-scores 2024.")}
+  </div>
+  <div class="panel rv">
+    <div class="xscroll"><table class="tbl pairs">
+      <caption>Every survey pair, untouched streets only. Expected: {cfg.baseline_aging_per_year:g} points a year of aging, give or take {cfg.drift_tolerance:g}.</caption>
+      <thead><tr><th scope=col>Surveys</th><th scope=col>Streets</th><th scope=col>Median</th><th scope=col>Expected</th><th scope=col>Middle 90%</th><th scope=col>Verdict</th></tr></thead>
+      <tbody>{pair_rows}</tbody>
+    </table></div>
+    <p class="note">{"".join(f"Beverly {p.prev}&ndash;{p.now} fell faster than aging allows (median {signed(p.median_change)} against {signed(p.expected_change)} expected). That is an observation too: harsher winters or heavier wear than the {cfg.baseline_aging_per_year:g}/yr baseline are as likely as a stricter scorer, and the data can&rsquo;t tell them apart. " for p in neg)}The middle 90% is observed, not assumed normal: changes skew, and Brookline&rsquo;s median ({signed(pub.median_change)}) sits above its mean ({signed(pub.bias)}).</p>
+    <p class="note">Do the surveys rate the same segments? Brookline 2023&ndash;2025: {bj.matched:,} IDs in both, {bj.old_only} only in one, {bj.duplicate_ids} repeated.
+    Beverly 2024&ndash;2025: {vj.matched:,} in both, {vj.old_only} only in 2024, {vj.new_only} only in 2025, {vj.duplicate_ids} IDs on more than
+    one row, {vj.missing_ids} rows with no ID, and {b2425.sentinel} placeholder scores of 0 set aside; rated area {signed(vj.area_change / 1000, 0)}k square yards.</p>
   </div>
   <div class="two rv">
     <div>
@@ -355,12 +401,14 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
   </dl>
   <ol class="checks rv">
     <li class="carry"><div><b>Resurfaced after it was scored.</b> New surface on record after the survey date. Carried at
-      {treatments.reset_value(2025, 2025):g}, less {treatments.reset_value(2025, 2025) - treatments.reset_value(2024, 2025):g} a year
-      since the work: the convention Brookline&rsquo;s reviewers used.</div><span class="ct"><b>{counts['resurfaced']['flagged']}</b> found</span></li>
+      {treatments.reset_value(2025, 2025):g}, less {cfg.resurface_reset_decay_per_year:g} a year
+      since the work: the convention Brookline&rsquo;s reviewers used. Thin preservation treatments such as BWC/SAMI can lose
+      condition faster than a structural overlay, so the rate is a setting.</div><span class="ct"><b>{counts['resurfaced']['flagged']}</b> found</span></li>
     <li class="amb"><div><b>Paved the year it was scored.</b> Work dated by year only, in the survey&rsquo;s year. Before or
       after the photos? The record implies a reset but can&rsquo;t say, so it isn&rsquo;t applied.</div><span class="ct"><b>{counts['same_year']['flagged']}</b> found</span></li>
-    <li class="anom"><div><b>Paving on record, not on the road.</b> Resurfaced before the survey, yet scored under {cfg.paved_floor:g}, or
-      more than {cfg.reset_margin:g} under a new surface a year on. The date, the extent, or the work needs checking.</div><span class="ct"><b>{counts['not_seen']['flagged'] + counts['resurfaced_low']['flagged']}</b> found</span></li>
+    <li class="anom"><div><b>Low score despite recent paving.</b> Resurfaced before the survey, yet scored under {cfg.paved_floor:g}, or
+      more than {cfg.reset_margin:g} under a new surface a year on. The date, the extent, or the work needs checking. Above 90 it moves no
+      dollars (deferred either way); it is listed for the record.</div><span class="ct"><b>{counts['low_paved']['flagged']}</b> found</span></li>
     <li class="anom"><div><b>Better, with no paving on record.</b> A rise past the scoring noise (+{cfg.gain_tolerance:g}; +{cfg.patched_gain_tolerance:g}
       with patching). Unrecorded paving, shadow, or fewer photos.</div><span class="ct"><b>{counts['gain']['flagged']}</b> found</span></li>
     <li class="anom"><div><b>Fell faster than roads fall.</b> A drop past {cfg.drop_noise:g} points of noise plus {cfg.drop_rate_fair:g} a year:
@@ -369,8 +417,11 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
       apart. Every comparison with 2023 depends on which is right.</div><span class="ct"><b>{counts['rescored']['flagged']}</b> found</span></li>
   </ol>
   <p class="note rv">A segment that fails more than one check goes to the strictest bucket (data anomaly, then ambiguous,
-  then auto-carry), so the checks add up to more than the buckets. Guards that send a segment to a person before any
-  check runs (a score outside 0&ndash;100, no area, unreadable work text, a repeated ID): {guards} in Brookline.</p>
+  then auto-carry), so the checks add up to more than the buckets. One exception: two scores of the 2023 photos that
+  disagree don&rsquo;t block paving dated after the survey, because the new surface replaces the road those photos show.
+  Guards that send a segment to a person before any check runs (a score outside 0&ndash;100 or a placeholder like 0, no
+  area, unreadable work text, a repeated or missing ID): {guards} in Brookline. A repeated ID, a missing area or a
+  placeholder is priced at $0.</p>
 </section>
 
 <section id="results">
@@ -382,7 +433,7 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
       <tbody>
         {row('resurfaced', 'Resurfaced after it was scored')}
         {row('same_year', 'Paved the year it was scored')}
-        {row('resurfaced_low', 'Paving on record, not on the road')}
+        {row('low_paved', 'Low score despite recent paving')}
         {row('gain', 'Better, with no paving on record')}
         {row('drop', 'Fell faster than roads fall')}
         {row('rescored', 'Two scores for the same photos')}
@@ -397,13 +448,21 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
   reported both ways: {pct(score.all_checks.recall_adjusted)} of adjusted segments with every check, and
   {pct(ind.recall_adjusted)} ({ind.adjusted_flagged} of {score.adjusted}) with the independent checks only.</p>
   <p class="rv">Of the {score.proposals} scores Resurvey carries on its own, the town&rsquo;s final column agrees on
-  {score.proposals_final_agree}; the {score.proposals_adjusted} a reviewer adjusted are all within 2 points
-  ({score.proposals_matched} of {score.proposals_adjusted}).</p>
-  <p class="rv"><b>What rides on it.</b> Carried scores take <span class="num">{money(-money_by[checks.AUTO_CARRY][0])}</span> of treatment out of the
+  {score.proposals_final_agree}. A reviewer adjusted {score.proposals_adjusted} of them, and {score.proposals_matched} of
+  those adjustments are within 2 points of the carried score.</p>
+  <p class="rv"><b>What rides on it.</b> Carried scores take <span class="num">{money(-ex(checks.AUTO_CARRY, side="savings"))}</span> of treatment out of the
   plan. On the segments sent to a person, the record (or ordinary aging, for a drop) would take out
-  <span class="num">{money(-(money_by[checks.REVIEW_DATA_ANOMALY][0] + money_by[checks.REVIEW_AMBIGUOUS_METADATA][0]))}</span> and add
-  <span class="num">{money(money_by[checks.REVIEW_DATA_ANOMALY][1] + money_by[checks.REVIEW_AMBIGUOUS_METADATA][1])}</span>. Neither is applied
-  until someone decides.</p>
+  <span class="num">{money(-ex(*reviews, side="savings"))}</span> and add
+  <span class="num">{money(ex(*reviews, side="shortfall"))}</span>. Neither is applied
+  until someone decides. Each segment counts once, however many checks it fails.</p>
+  <p class="note rv">{PROXY}</p>
+  <p class="rv"><b>Boundary cliffs.</b> {len(cliffs)} flags ({money(sum(v.dollars_at_stake for v in cliffs))}) hang on a single cutoff the
+  survey score sits within {cfg.cliff_margin:g} points of, so a point or two of scoring noise moves the whole amount.
+  {e(top_cliff.name.title())} is one: {top_cliff.now:.1f}, {abs(top_cliff.now - top_cliff.cliff_edge):.1f} from the {top_cliff.cliff_edge:g} cutoff,
+  {money(top_cliff.dollars_at_stake)}. They are tagged in the queue. Among the 10 largest flags, {big_cliffs} {"is a cliff" if big_cliffs == 1 else "are cliffs"}.</p>
+  <p class="rv"><b>How much it hangs on the settings.</b> Moving any one threshold 20% either way keeps the flags between
+  {flag_lo} and {flag_hi}, and the share of hand adjustments in the queue between {pct(rec_lo)} and {pct(rec_hi)}
+  ({pct(ind_lo)} to {pct(ind_hi)} with the independent checks only). The count moves most with {SWEEP_NAMES[touchy.field]}.</p>
   <p class="rv">The {len(score.missed)} adjusted segments Resurvey misses were set from the photos{(', all to round numbers like 40 or 50' if missed_round == len(score.missed) else f', {missed_round} of them to round numbers like 40 or 50') if missed_round else ''}.
   Nothing in the scores or the record gives those away; that judgment stays with a person.</p>
   <p class="rv">{score.flagged_unreviewed} flagged segments were never opened. The largest:</p>
@@ -428,7 +487,7 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
       <div id="tip" class="tip" hidden></div>
     </figure>
     <div class="queue panel">
-      <p class="qhead" title="Treatment cost if the record holds, against the survey as delivered. Savings: the survey budgets more than the record supports. Shortfall: less.">The queue, by plan dollars at stake</p>
+      <p class="qhead" title="Treatment cost if the record holds, against the survey as delivered. Savings: the survey budgets more than the record supports. Shortfall: less. A PCI-band treatment exposure proxy, not a paving budget.">The queue, by plan dollars at stake</p>
       <ol id="queue" class="qlist"></ol>
     </div>
   </div>
@@ -462,8 +521,9 @@ town&rsquo;s final 2025 column. Everything else goes to a person, with the reaso
     towns&rsquo; untouched streets they don&rsquo;t, so the rate is a setting, not a claim.</li>
     <li>The public layers don&rsquo;t say who scored each survey or with which model version. A drift or copy verdict
     describes the numbers; the causes listed are possibilities to rule out, not findings.</li>
-    <li>Beverly&rsquo;s layer has no work history beyond free-text notes, so only its survey-level checks run, and
-    streets whose notes mention work are left out of them.</li>
+    <li>Beverly&rsquo;s layer has no work history beyond free-text notes, so this page shows only its survey-level checks,
+    and streets whose notes mention work are left out of them. Its street-level run is tested for the parsing alone:
+    &ldquo;PAVED 2026&rdquo; carried, &ldquo;to be paved&rdquo; not counted as work, placeholders and repeated IDs sent to a person.</li>
   </ul>
 </section>
 
