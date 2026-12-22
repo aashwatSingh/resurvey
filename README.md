@@ -12,6 +12,8 @@ from 2017 to 2025).
 
 Demo: <https://aashwatsingh.github.io/resurvey/>
 
+![Resurvey's map of Brookline streets, with flagged streets in colour next to the review queue](.github/images/screenshot.jpg)
+
 ## Quickstart
 
 Python 3.10+, standard library only. Run the checks on the synthetic sample town in `examples/`:
@@ -182,3 +184,4 @@ here comes from. Raw downloads go to `data/raw/`, which is not committed.
 - Fonts: Newsreader and IBM Plex Mono, both under the SIL Open Font License (`assets/fonts/`, license files alongside).
 
 Built by Aashwat Singh as an independent prototype. Not affiliated with Cyvl, Brookline or Beverly.
+Built with [Claude Code](https://claude.com/claude-code).
